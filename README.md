@@ -13,8 +13,8 @@ src/
     Tenancy/               stores (tenants), subdomain rules, host → store resolver, onboarding API
     Catalog/               products (tenant-owned, EF filter + Postgres RLS)
     Themes/                Liquid rendering with Fluid (allow-listed drops, step/recursion limits)
-  Commerce.Platform.Host/  admin/onboarding API (port 5100)
-  Commerce.Storefront.Host/ shopper-facing stores, resolved by host name (port 5200)
+  Flowshop.Platform.Host/  admin/onboarding API (port 5100)
+  Flowshop.Storefront.Host/ shopper-facing stores, resolved by host name (port 5200)
 themes/starter/            first theme: layout, templates, snippets, assets
 web/platform/              Next.js marketing site + sign-up (admin dashboard comes next)
 tests/                     unit tests + module-boundary architecture tests
@@ -26,7 +26,7 @@ db/init/                   creates the non-superuser app role in local Postgres
 1. **Storefront:** the store is chosen only from the host name (`demo.shops.localhost`).
 2. **EF Core:** `CatalogDbContext` filters every query by the current store and stamps `TenantId` on insert.
 3. **Postgres row-level security:** each connection sets `app.tenant_id`, and RLS policies only return that store's rows.
-   The apps connect as `commerce_app`, which is not a superuser and does not own the tables, so RLS always applies.
+   The apps connect as `flowshop_app`, which is not a superuser and does not own the tables, so RLS always applies.
 
 ## Run it locally
 
@@ -37,13 +37,13 @@ docker compose up -d
 ```
 
 ```powershell
-dotnet run --project src/Commerce.Platform.Host
+dotnet run --project src/Flowshop.Platform.Host
 ```
 
 In development the Platform host applies migrations (as the admin DB user) and seeds a **Demo Boutique** store.
 
 ```powershell
-dotnet run --project src/Commerce.Storefront.Host
+dotnet run --project src/Flowshop.Storefront.Host
 ```
 
 Open http://demo.shops.localhost:5200. Chrome and Edge resolve `*.localhost` to your machine automatically.
@@ -66,13 +66,13 @@ Invoke-RestMethod -Method Post http://localhost:5100/api/catalog/products -Heade
 ## Tests
 
 ```powershell
-dotnet test Commerce.slnx
+dotnet test Flowshop.slnx
 ```
 
 ## Adding a migration
 
 ```powershell
-dotnet ef migrations add <Name> --context CatalogDbContext --project src/Modules/Catalog/Commerce.Modules.Catalog --startup-project src/Commerce.Platform.Host --output-dir Persistence/Migrations
+dotnet ef migrations add <Name> --context CatalogDbContext --project src/Modules/Catalog/Flowshop.Modules.Catalog --startup-project src/Flowshop.Platform.Host --output-dir Persistence/Migrations
 ```
 
 Every new tenant-owned table needs its own RLS policy and grants in its migration (copy `InitialCatalog`).

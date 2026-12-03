@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Modules\Tenancy\Flowshop.Modules.Tenancy\Flowshop.Modules.Tenancy.csproj" />
+    <ProjectReference Include="..\Modules\Catalog\Flowshop.Modules.Catalog\Flowshop.Modules.Catalog.csproj" />
+    <ProjectReference Include="..\Modules\Themes\Flowshop.Modules.Themes\Flowshop.Modules.Themes.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

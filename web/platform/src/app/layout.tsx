@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Commerce – online stores for South Africa",
+  title: "Flowshop – online stores for South Africa",
   description: "Open an online store with local payments and delivery built in.",
 };
 

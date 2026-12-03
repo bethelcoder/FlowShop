@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Flowshop.Platform.Host/Flowshop.Platform.Host.csproj" />
+    <Project Path="src/Flowshop.Storefront.Host/Flowshop.Storefront.Host.csproj" />
+  </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/Flowshop.BuildingBlocks/Flowshop.BuildingBlocks.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Catalog/">
+    <Project Path="src/Modules/Catalog/Flowshop.Modules.Catalog/Flowshop.Modules.Catalog.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Tenancy/">
+    <Project Path="src/Modules/Tenancy/Flowshop.Modules.Tenancy/Flowshop.Modules.Tenancy.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Themes/">
+    <Project Path="src/Modules/Themes/Flowshop.Modules.Themes/Flowshop.Modules.Themes.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Flowshop.Architecture.Tests/Flowshop.Architecture.Tests.csproj" />
+    <Project Path="tests/Flowshop.UnitTests/Flowshop.UnitTests.csproj" />
+  </Folder>
+</Solution>
