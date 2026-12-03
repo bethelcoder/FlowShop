@@ -1,27 +1,30 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { checkSubdomain, createStore, STORE_ROOT, storeUrl, type StoreInfo, type SubdomainAvailability } from "@/lib/api";
+import { Button, ErrorText, Field, Input } from "@/components/ui";
+import { ApiError, checkSubdomain, createStore, login, register, STORE_ROOT, type SubdomainAvailability } from "@/lib/api";
 
 function suggestSubdomain(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 63);
 }
 
 export default function SignupPage() {
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [subdomain, setSubdomain] = useState("");
   const [touchedSubdomain, setTouchedSubdomain] = useState(false);
   const [availability, setAvailability] = useState<SubdomainAvailability | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<StoreInfo | null>(null);
 
   const address = touchedSubdomain ? subdomain : suggestSubdomain(name);
-
   // Only show a result that belongs to what is typed now.
   const shown = address.length >= 3 && availability?.subdomain === address ? availability : null;
 
-  // Live availability check, debounced.
   useEffect(() => {
     if (address.length < 3) return;
     const controller = new AbortController();
@@ -39,47 +42,44 @@ export default function SignupPage() {
     setSubmitting(true);
     setError(null);
     try {
-      setCreated(await createStore(name, address));
+      await register(email, password);
+      await login(email, password);
+      await createStore(name, address);
+      router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
-    } finally {
+      setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setSubmitting(false);
     }
   }
 
-  if (created) {
-    return (
-      <main className="mx-auto w-full max-w-md px-6 py-16">
-        <h1 className="text-2xl font-semibold">{created.name} is ready 🎉</h1>
-        <p className="mt-2 text-neutral-600">Your store address:</p>
-        <a className="mt-1 block font-medium text-emerald-700 underline" href={storeUrl(created.subdomain)}>
-          {storeUrl(created.subdomain)}
-        </a>
-        <p className="mt-6 text-sm text-neutral-500">
-          Next: add products, connect payments and choose delivery options (coming in the onboarding steps).
-        </p>
-      </main>
-    );
-  }
-
   return (
     <main className="mx-auto w-full max-w-md px-6 py-16">
-      <h1 className="text-2xl font-semibold">Start your store</h1>
-      <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-6">
-        <label className="flex flex-col gap-2">
-          <span className="font-medium">Store name</span>
-          <input
-            required
-            maxLength={120}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="rounded-lg border border-neutral-300 px-3 py-2"
-            placeholder="Mama's Kitchen"
-          />
-        </label>
+      <h1 className="text-2xl font-semibold">Start your Flowshop store</h1>
+      <p className="mt-1 text-neutral-600">
+        Already have an account? <Link className="text-emerald-700 underline" href="/login">Sign in</Link>
+      </p>
 
-        <label className="flex flex-col gap-2">
-          <span className="font-medium">Store address</span>
+      <form onSubmit={onSubmit} className="mt-8 flex flex-col gap-5">
+        <Field label="Email">
+          <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Password" hint={<span className="text-xs text-neutral-500">At least 10 characters. A short sentence works well.</span>}>
+          <Input type="password" required minLength={10} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+
+        <hr className="border-neutral-200" />
+
+        <Field label="Store name">
+          <Input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} placeholder="Mama's Kitchen" />
+        </Field>
+        <Field
+          label="Store address"
+          hint={shown && (
+            <span className={shown.available ? "text-sm text-emerald-700" : "text-sm text-red-600"}>
+              {shown.available ? "Available" : shown.reason}
+            </span>
+          )}
+        >
           <div className="flex items-center rounded-lg border border-neutral-300 px-3 py-2">
             <input
               required
@@ -93,22 +93,12 @@ export default function SignupPage() {
             />
             <span className="text-neutral-500">.{STORE_ROOT.split(":")[0]}</span>
           </div>
-          {shown && (
-            <span className={shown.available ? "text-sm text-emerald-700" : "text-sm text-red-600"}>
-              {shown.available ? "Available" : shown.reason}
-            </span>
-          )}
-        </label>
+        </Field>
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={submitting || !name || shown?.available === false}
-          className="rounded-lg bg-emerald-700 px-6 py-3 font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
-        >
-          {submitting ? "Creating…" : "Create store"}
-        </button>
+        <ErrorText>{error}</ErrorText>
+        <Button type="submit" disabled={submitting || shown?.available === false}>
+          {submitting ? "Creating your store…" : "Create account and store"}
+        </Button>
       </form>
     </main>
   );

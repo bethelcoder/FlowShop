@@ -17,13 +17,14 @@ export default function Home() {
         <p className="max-w-2xl text-lg text-neutral-600">
           Open a shop in minutes, take local payments, and deliver anywhere in the country.
         </p>
-        <div>
+        <div className="flex items-center gap-6">
           <Link
             href="/signup"
             className="inline-block rounded-lg bg-emerald-700 px-6 py-3 font-medium text-white hover:bg-emerald-800"
           >
-            Start your store
+            Start your Flowshop store
           </Link>
+          <Link href="/login" className="font-medium text-emerald-700 underline">Sign in</Link>
         </div>
       </section>
 
