@@ -23,6 +23,7 @@
     <ProjectReference Include="..\..\src\Modules\Tenancy\Flowshop.Modules.Tenancy\Flowshop.Modules.Tenancy.csproj" />
     <ProjectReference Include="..\..\src\Modules\Catalog\Flowshop.Modules.Catalog\Flowshop.Modules.Catalog.csproj" />
     <ProjectReference Include="..\..\src\Modules\Themes\Flowshop.Modules.Themes\Flowshop.Modules.Themes.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Identity\Flowshop.Modules.Identity\Flowshop.Modules.Identity.csproj" />
   </ItemGroup>
 
 </Project>

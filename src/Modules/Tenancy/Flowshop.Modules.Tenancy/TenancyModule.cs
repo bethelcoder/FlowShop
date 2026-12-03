@@ -33,20 +33,12 @@ public static class TenancyModule
     {
         var stores = app.MapGroup("/api/stores").WithTags("Stores");
 
+        // Public: used by the sign-up form before the merchant has an account.
         stores.MapGet("/availability/{subdomain}", async (string subdomain, StoreService service, CancellationToken ct) =>
             Results.Ok(await service.CheckSubdomainAsync(subdomain, ct)));
 
-        stores.MapPost("/", async (CreateStoreRequest request, StoreService service, CancellationToken ct) =>
-        {
-            var (store, error) = await service.CreateStoreAsync(request, ct);
-            return store is null
-                ? Results.ValidationProblem(new Dictionary<string, string[]> { ["store"] = [error!] })
-                : Results.Created($"/api/stores/{store.Id}", store);
-        });
-
-        stores.MapGet("/{id:guid}", async (Guid id, StoreService service, CancellationToken ct) =>
-            await service.FindAsync(id, ct) is { } store ? Results.Ok(store) : Results.NotFound());
-
+        // Creating stores and listing a merchant's stores need the signed-in user and their
+        // memberships, so the Platform host composes those endpoints with the Identity module.
         return app;
     }
 }

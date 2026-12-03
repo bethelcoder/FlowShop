@@ -27,8 +27,11 @@ public static class CatalogModule
         return services;
     }
 
-    /// <summary>Merchant admin endpoints. The host must set the store before these run.</summary>
-    public static IEndpointRouteBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
+    /// <summary>
+    /// Merchant admin endpoints. The host must set the store before these run and applies
+    /// authorization to the returned group (the module doesn't know who the user is).
+    /// </summary>
+    public static RouteGroupBuilder MapCatalogEndpoints(this IEndpointRouteBuilder app)
     {
         var products = app.MapGroup("/api/catalog/products").WithTags("Catalog");
 
@@ -46,6 +49,6 @@ public static class CatalogModule
         products.MapGet("/{handle}", async (string handle, ProductService service, CancellationToken ct) =>
             await service.FindByHandleAsync(handle, ct) is { } product ? Results.Ok(product) : Results.NotFound());
 
-        return app;
+        return products;
     }
 }

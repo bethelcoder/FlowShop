@@ -1,5 +1,7 @@
-using Flowshop.BuildingBlocks.Tenancy;
+using System.Text.Json.Serialization;
 using Flowshop.Modules.Catalog;
+using Flowshop.Modules.Identity;
+using Flowshop.Modules.Identity.Authorization;
 using Flowshop.Modules.Tenancy;
 using Flowshop.Platform.Host;
 
@@ -7,28 +9,34 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddTenancyModule(builder.Configuration);
 builder.Services.AddCatalogModule(builder.Configuration);
-builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
-    p.WithOrigins(builder.Configuration["PlatformWebOrigin"] ?? "http://localhost:3000").AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddIdentityModule(builder.Configuration);
+
+// The dashboard (Next.js) calls this API with the auth cookie, so CORS must allow credentials
+// from exactly that origin (never "*").
+builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
+    .WithOrigins(builder.Configuration["PlatformWebOrigin"] ?? "http://localhost:3000")
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
 
 var app = builder.Build();
 
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.UseCors();
-
-// DEV ONLY: picks the store from an X-Store-Id header so the admin API can be tried before sign-in exists.
-// Phase 1 replaces this with the store claim of the signed-in merchant, checked against their memberships.
-app.Use(async (context, next) =>
-{
-    if (context.Request.Headers.TryGetValue("X-Store-Id", out var value) && Guid.TryParse(value, out var storeId))
-        context.RequestServices.GetRequiredService<TenantContext>().SetTenant(storeId);
-    await next();
-});
+app.UseAuthentication();
+app.UseStoreAccess();   // X-Flowshop-Store header → membership check → tenant + role claim
+app.UseAuthorization();
 
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapIdentityModuleEndpoints();
 app.MapTenancyEndpoints();
-app.MapCatalogEndpoints();
+app.MapOnboardingEndpoints();
+app.MapCatalogEndpoints().RequireAuthorization(StorePolicies.Member);
 
 await DevDatabase.PrepareAsync(app);
 app.Run();
+
+public partial class Program; // for integration tests (WebApplicationFactory)

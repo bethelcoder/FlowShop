@@ -2,6 +2,7 @@ using Flowshop.BuildingBlocks.Tenancy;
 using Flowshop.Modules.Catalog.Application;
 using Flowshop.Modules.Catalog.Contracts;
 using Flowshop.Modules.Catalog.Persistence;
+using Flowshop.Modules.Identity.Persistence;
 using Flowshop.Modules.Tenancy.Application;
 using Flowshop.Modules.Tenancy.Contracts;
 using Flowshop.Modules.Tenancy.Persistence;
@@ -27,6 +28,7 @@ public static class DevDatabase
         {
             await MigrateAsync(scope.ServiceProvider.GetRequiredService<TenancyDbContext>(), adminConnection);
             await MigrateAsync(scope.ServiceProvider.GetRequiredService<CatalogDbContext>(), adminConnection);
+            await MigrateAsync(scope.ServiceProvider.GetRequiredService<FlowshopIdentityDbContext>(), adminConnection);
         }
 
         if (section.GetValue<bool>("SeedDemoStore")) await SeedDemoStoreAsync(app);

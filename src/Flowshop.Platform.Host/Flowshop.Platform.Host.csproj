@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Modules\Tenancy\Flowshop.Modules.Tenancy\Flowshop.Modules.Tenancy.csproj" />
     <ProjectReference Include="..\Modules\Catalog\Flowshop.Modules.Catalog\Flowshop.Modules.Catalog.csproj" />
+    <ProjectReference Include="..\Modules\Identity\Flowshop.Modules.Identity\Flowshop.Modules.Identity.csproj" />
   </ItemGroup>
 
   <ItemGroup>

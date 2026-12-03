@@ -10,6 +10,9 @@
   <Folder Name="/src/Modules/Catalog/">
     <Project Path="src/Modules/Catalog/Flowshop.Modules.Catalog/Flowshop.Modules.Catalog.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/Flowshop.Modules.Identity/Flowshop.Modules.Identity.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Tenancy/">
     <Project Path="src/Modules/Tenancy/Flowshop.Modules.Tenancy/Flowshop.Modules.Tenancy.csproj" />
   </Folder>
@@ -18,6 +21,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Flowshop.Architecture.Tests/Flowshop.Architecture.Tests.csproj" />
+    <Project Path="tests/Flowshop.IntegrationTests/Flowshop.IntegrationTests.csproj" />
     <Project Path="tests/Flowshop.UnitTests/Flowshop.UnitTests.csproj" />
   </Folder>
 </Solution>

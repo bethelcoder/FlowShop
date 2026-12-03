@@ -47,13 +47,13 @@ namespace Flowshop.Modules.Tenancy.Persistence.Migrations
                 column: "Subdomain",
                 unique: true);
 
-            // Stores are platform-level data (no RLS). The app role may read and create them, not delete.
+            // Stores are platform-level data (no RLS). The app role may read, create and (onboarding rollback only) delete them.
             migrationBuilder.Sql("""
                 DO $$
                 BEGIN
                     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flowshop_app') THEN
                         GRANT USAGE ON SCHEMA tenancy TO flowshop_app;
-                        GRANT SELECT, INSERT, UPDATE ON tenancy.stores TO flowshop_app;
+                        GRANT SELECT, INSERT, UPDATE, DELETE ON tenancy.stores TO flowshop_app;
                     END IF;
                 END $$;
                 """);

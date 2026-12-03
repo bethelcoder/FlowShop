@@ -46,6 +46,17 @@ public sealed class StoreService(TenancyDbContext db)
         return store is null ? null : ToInfo(store);
     }
 
+    public async Task<IReadOnlyList<StoreInfo>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct = default)
+    {
+        if (ids.Count == 0) return [];
+        var stores = await db.Stores.AsNoTracking().Where(s => ids.Contains(s.Id)).OrderBy(s => s.Name).ToListAsync(ct);
+        return stores.Select(ToInfo).ToList();
+    }
+
+    /// <summary>Undo for a store whose owner membership could not be saved during onboarding.</summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct = default) =>
+        await db.Stores.Where(s => s.Id == id).ExecuteDeleteAsync(ct);
+
     internal static StoreInfo ToInfo(Store s) =>
         new(s.Id, s.Name, s.Subdomain, s.ThemeName, s.Currency, s.Status.ToString());
 }
