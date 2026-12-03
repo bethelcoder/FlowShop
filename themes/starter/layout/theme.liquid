@@ -5,10 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ page_title }}</title>
   <link rel="stylesheet" href="{{ 'theme.css' | asset_url }}">
+  <style>:root { --accent: {{ settings.accent_color }}; {% if settings.corner_style == 'square' %}--radius: 0;{% endif %} }</style>
 </head>
 <body class="template-{{ template }}">
+  {% if settings.announcement != blank %}<div class="announcement">{{ settings.announcement }}</div>{% endif %}
   <header class="site-header">
-    <a class="brand" href="/">{{ shop.name }}</a>
+    <a class="brand" href="/">
+      {% if settings.logo != blank %}<img src="{{ settings.logo }}" alt="{{ shop.name }}" height="40">{% else %}{{ shop.name }}{% endif %}
+    </a>
   </header>
 
   <main class="container">
@@ -16,7 +20,7 @@
   </main>
 
   <footer class="site-footer">
-    <p>&copy; {{ 'now' | date: '%Y' }} {{ shop.name }} · Prices in {{ shop.currency }}, VAT included</p>
+    <p>&copy; {{ 'now' | date: '%Y' }} {{ shop.name }}{% if settings.show_vat_note %} · Prices in {{ shop.currency }}, VAT included{% endif %}</p>
   </footer>
 </body>
 </html>

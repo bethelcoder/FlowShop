@@ -1,0 +1,14 @@
+{
+  "name": "Starter",
+  "description": "Clean and fast. Works for any kind of shop and loads quickly on any phone.",
+  "bestFor": "Any shop",
+  "preview": { "background": "#fafaf7", "accent": "#0b6e4f", "ink": "#1b1b1f" },
+  "settings": [
+    { "id": "accent_color", "type": "color", "label": "Accent colour", "default": "#0b6e4f" },
+    { "id": "logo", "type": "image", "label": "Logo", "default": "", "help": "PNG, JPG or WebP. Leave empty to show your store name." },
+    { "id": "tagline", "type": "text", "label": "Tagline on the home page", "default": "Shop online, pay with card or instant EFT, delivered to your door or a pickup point.", "maxLength": 160 },
+    { "id": "announcement", "type": "text", "label": "Announcement bar", "default": "", "maxLength": 120, "placeholder": "Free delivery on orders over R500" },
+    { "id": "corner_style", "type": "select", "label": "Corners", "default": "rounded", "options": [ { "value": "rounded", "label": "Rounded" }, { "value": "square", "label": "Square" } ] },
+    { "id": "show_vat_note", "type": "checkbox", "label": "Say \"VAT included\" in the footer", "default": "true" }
+  ]
+}

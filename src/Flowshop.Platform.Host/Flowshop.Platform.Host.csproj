@@ -4,6 +4,11 @@
     <ProjectReference Include="..\Modules\Tenancy\Flowshop.Modules.Tenancy\Flowshop.Modules.Tenancy.csproj" />
     <ProjectReference Include="..\Modules\Catalog\Flowshop.Modules.Catalog\Flowshop.Modules.Catalog.csproj" />
     <ProjectReference Include="..\Modules\Identity\Flowshop.Modules.Identity\Flowshop.Modules.Identity.csproj" />
+    <ProjectReference Include="..\Modules\Themes\Flowshop.Modules.Themes\Flowshop.Modules.Themes.csproj" />
+    <ProjectReference Include="..\Modules\Payments\Flowshop.Modules.Payments\Flowshop.Modules.Payments.csproj" />
+    <ProjectReference Include="..\Modules\Shipping\Flowshop.Modules.Shipping\Flowshop.Modules.Shipping.csproj" />
+    <ProjectReference Include="..\Modules\Notifications\Flowshop.Modules.Notifications\Flowshop.Modules.Notifications.csproj" />
+    <ProjectReference Include="..\BuildingBlocks\Flowshop.ServiceDefaults\Flowshop.ServiceDefaults.csproj" />
   </ItemGroup>
 
   <ItemGroup>

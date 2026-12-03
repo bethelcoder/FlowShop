@@ -24,6 +24,9 @@
     <ProjectReference Include="..\..\src\Modules\Catalog\Flowshop.Modules.Catalog\Flowshop.Modules.Catalog.csproj" />
     <ProjectReference Include="..\..\src\Modules\Themes\Flowshop.Modules.Themes\Flowshop.Modules.Themes.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\Flowshop.Modules.Identity\Flowshop.Modules.Identity.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Payments\Flowshop.Modules.Payments\Flowshop.Modules.Payments.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Shipping\Flowshop.Modules.Shipping\Flowshop.Modules.Shipping.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Notifications\Flowshop.Modules.Notifications\Flowshop.Modules.Notifications.csproj" />
   </ItemGroup>
 
 </Project>

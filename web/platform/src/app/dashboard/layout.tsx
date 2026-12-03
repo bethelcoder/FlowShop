@@ -48,6 +48,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   const store = stores.find((s) => s.id === activeId) ?? null;
   const nav = [
+    { href: "/dashboard/setup", label: store?.status === "Onboarding" ? "Finish setup" : "Setup" },
     { href: "/dashboard", label: "Products" },
     { href: "/dashboard/team", label: "Team" },
     { href: "/dashboard/security", label: "Security" },
@@ -80,6 +81,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </nav>
           </div>
         </header>
+
+        {store?.status === "Onboarding" && pathname !== "/dashboard/setup" && (
+          <div className="bg-emerald-50 px-6 py-2 text-center text-sm text-emerald-900">
+            {store.name} isn&apos;t open to shoppers yet. <Link href="/dashboard/setup" className="font-medium underline">Finish setting up</Link>.
+          </div>
+        )}
 
         {!me.twoFactorEnabled && pathname !== "/dashboard/security" && (
           <div className="bg-amber-50 px-6 py-2 text-center text-sm text-amber-900">

@@ -5,13 +5,13 @@ public sealed class Store
 {
     private Store() { } // EF
 
-    public Store(string name, string subdomain, string themeName = "starter")
+    public Store(string name, string subdomain, DateTimeOffset now, string themeName = "starter")
     {
         Id = Guid.CreateVersion7();
         Name = name.Trim();
         Subdomain = subdomain.Trim().ToLowerInvariant();
         ThemeName = themeName;
-        CreatedAt = DateTimeOffset.UtcNow;
+        CreatedAt = now;
     }
 
     public Guid Id { get; private set; }
@@ -20,11 +20,30 @@ public sealed class Store
     /// <summary>Optional merchant-owned domain, e.g. shop.example.co.za (Phase 5).</summary>
     public string? CustomDomain { get; private set; }
     public string ThemeName { get; private set; } = "starter";
+    /// <summary>Values for the theme's settings (colours, announcement ...), already validated by the Themes module.</summary>
+    public Dictionary<string, string> ThemeSettings { get; private set; } = new();
+    /// <summary>When the merchant confirmed a look for the store (an onboarding step).</summary>
+    public DateTimeOffset? ThemeChosenAt { get; private set; }
     public string Currency { get; private set; } = "ZAR";
     public StoreStatus Status { get; private set; } = StoreStatus.Onboarding;
     public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? WentLiveAt { get; private set; }
 
-    public void GoLive() => Status = StoreStatus.Live;
+    public void ChooseTheme(string themeName, IReadOnlyDictionary<string, string> settings, DateTimeOffset now)
+    {
+        ThemeName = themeName;
+        ThemeSettings = new Dictionary<string, string>(settings);
+        ThemeChosenAt ??= now;
+    }
+
+    /// <returns>False when the store was not in onboarding (already live, or suspended).</returns>
+    public bool GoLive(DateTimeOffset now)
+    {
+        if (Status != StoreStatus.Onboarding) return false;
+        Status = StoreStatus.Live;
+        WentLiveAt = now;
+        return true;
+    }
 }
 
 public enum StoreStatus

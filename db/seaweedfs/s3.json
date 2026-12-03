@@ -1,0 +1,10 @@
+{
+  "identities": [
+    {
+      "name": "flowshop",
+      "credentials": [{ "accessKey": "flowshop", "secretKey": "flowshop_dev_only" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    },
+    { "name": "anonymous", "actions": ["Read"] }
+  ]
+}

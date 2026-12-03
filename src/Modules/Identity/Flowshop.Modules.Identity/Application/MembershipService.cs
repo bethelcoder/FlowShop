@@ -1,3 +1,5 @@
+using Flowshop.BuildingBlocks.Email;
+using Flowshop.BuildingBlocks.Messaging;
 using System.Buffers.Text;
 using System.Net.Mail;
 using System.Security.Cryptography;
@@ -63,7 +65,8 @@ public sealed class MembershipService(FlowshopIdentityDbContext db, TimeProvider
     /// (ownership transfer is a separate, deliberate action).
     /// </summary>
     public async Task<Result<(StoreInvitation Invitation, string Token)>> InviteAsync(
-        Guid storeId, Guid inviterId, StoreRole inviterRole, InviteRequest request, CancellationToken ct = default)
+        Guid storeId, Guid inviterId, StoreRole inviterRole, InviteRequest request, CancellationToken ct = default,
+        Func<StoreInvitation, string, SendEmail>? email = null)
     {
         if (!IsValidEmail(request.Email)) return Result<(StoreInvitation, string)>.Fail("Enter a valid email address.");
         if (request.Role == StoreRole.Owner) return Result<(StoreInvitation, string)>.Fail("You can't invite another owner.");
@@ -80,6 +83,8 @@ public sealed class MembershipService(FlowshopIdentityDbContext db, TimeProvider
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
         var invitation = new StoreInvitation(storeId, request.Email, request.Role, Hash(token), inviterId, clock.GetUtcNow(), InvitationLifetime);
         db.Invitations.Add(invitation);
+        // Queued in the same transaction: the email is sent if and only if the invitation was saved.
+        if (email is not null) db.Enqueue(email(invitation, token), clock.GetUtcNow());
         await db.SaveChangesAsync(ct);
         return Result<(StoreInvitation, string)>.Ok((invitation, token));
     }

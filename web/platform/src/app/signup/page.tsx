@@ -45,7 +45,7 @@ export default function SignupPage() {
       await register(email, password);
       await login(email, password);
       await createStore(name, address);
-      router.push("/dashboard");
+      router.push("/dashboard/setup");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
       setSubmitting(false);

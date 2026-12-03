@@ -1,5 +1,7 @@
 using System.Security.Claims;
 using Flowshop.BuildingBlocks;
+using Flowshop.BuildingBlocks.Email;
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.Modules.Identity.Application;
 using Flowshop.Modules.Identity.Authorization;
 using Flowshop.Modules.Identity.Contracts;
@@ -63,7 +65,7 @@ public static class IdentityModule
             o.SlidingExpiration = true;
         });
 
-        services.AddSingleton<IEmailSender<MerchantUser>, LogEmailSender>();
+        services.AddSingleton<IEmailSender<MerchantUser>, OutboxEmailSender>();
         services.AddScoped<MembershipService>();
         return services;
     }
@@ -104,16 +106,23 @@ public static class IdentityModule
 
         team.MapPost("/invitations", async (InviteRequest request, ClaimsPrincipal user, MembershipService memberships,
             IOptions<IdentityModuleOptions> options,
-            ILoggerFactory logs, CancellationToken ct) =>
+            CancellationToken ct) =>
         {
+            string LinkFor(string token) => $"{options.Value.PlatformWebOrigin.TrimEnd('/')}/invite?token={Uri.EscapeDataString(token)}";
+            var inviter = user.FindFirstValue(ClaimTypes.Email) ?? "A colleague";
+
             var result = await memberships.InviteAsync(user.CurrentStoreId()!.Value, user.UserId()!.Value,
-                user.CurrentStoreRole()!.Value, request, ct);
+                user.CurrentStoreRole()!.Value, request, ct,
+                email: (invitation, token) => EmailLayout.Build(invitation.Email, "You're invited to a store on Flowshop",
+                [
+                    $"{inviter} invited you to help run their online store on Flowshop as {invitation.Role}.",
+                    $"The invitation works once and expires on {invitation.ExpiresAt:d MMMM yyyy}.",
+                ], "Accept invitation", LinkFor(token)));
             if (result.Error is not null) return ToProblem(result);
             var (invitation, token) = result.Value;
 
-            var url = $"{options.Value.PlatformWebOrigin.TrimEnd('/')}/invite?token={Uri.EscapeDataString(token)}";
-            // No email sending yet: the inviter copies the link from the dashboard. Logged for development.
-            logs.CreateLogger("Flowshop.Team").LogInformation("[dev email] Invitation for {Email}: {Url}", invitation.Email, url);
+            // The link is also returned so the inviter can share it another way (e.g. WhatsApp).
+            var url = LinkFor(token);
             return Results.Created($"/api/team/invitations/{invitation.Id}",
                 new InvitationCreated(invitation.Id, invitation.Email, invitation.Role, url, invitation.ExpiresAt));
         }).RequireAuthorization(StorePolicies.Admin);

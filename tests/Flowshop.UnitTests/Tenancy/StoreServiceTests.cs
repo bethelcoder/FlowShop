@@ -1,3 +1,5 @@
+using Flowshop.BuildingBlocks.Caching;
+using Microsoft.Extensions.Options;
 using Flowshop.Modules.Tenancy.Application;
 using Flowshop.Modules.Tenancy.Contracts;
 using Flowshop.Modules.Tenancy.Persistence;
@@ -9,7 +11,14 @@ public class StoreServiceTests
 {
     private static StoreService NewService() =>
         new(new TenancyDbContext(new DbContextOptionsBuilder<TenancyDbContext>()
-            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options));
+                .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options),
+            new NoCache(), Options.Create(new TenancyOptions()), TimeProvider.System);
+
+    private sealed class NoCache : ICacheInvalidator
+    {
+        public List<string> Invalidated { get; } = [];
+        public Task InvalidateAsync(string key, CancellationToken ct = default) { Invalidated.Add(key); return Task.CompletedTask; }
+    }
 
     [Fact]
     public async Task Creates_a_store_with_a_normalized_subdomain()

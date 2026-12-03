@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
-import { ApiError, createProduct, formatRand, listProducts, type Product } from "@/lib/api";
+import { ImagePicker } from "@/components/image-picker";
+import { ApiError, createProduct, formatRand, listProducts, parseRand, type Product } from "@/lib/api";
 import { useSession } from "./session";
 
 export default function ProductsPage() {
@@ -12,6 +13,7 @@ export default function ProductsPage() {
   const [title, setTitle] = useState("");
   const [price, setPrice] = useState("");
   const [description, setDescription] = useState("");
+  const [image, setImage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -23,17 +25,17 @@ export default function ProductsPage() {
 
   async function onAdd(e: React.FormEvent) {
     e.preventDefault();
-    const rands = Number(price.replace(",", "."));
-    if (!Number.isFinite(rands) || rands < 0) {
+    const priceCents = parseRand(price);
+    if (priceCents === null) {
       setError("Enter a price in rand, e.g. 249.99");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const created = await createProduct(storeId, { title, priceCents: Math.round(rands * 100), description: description || undefined });
+      const created = await createProduct(storeId, { title, priceCents, description: description || undefined, imageUrl: image || undefined });
       setProducts((list) => [created, ...(list ?? [])]);
-      setTitle(""); setPrice(""); setDescription("");
+      setTitle(""); setPrice(""); setDescription(""); setImage("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't add the product.");
     } finally {
@@ -49,6 +51,7 @@ export default function ProductsPage() {
         <form onSubmit={onAdd} className="grid gap-4 sm:grid-cols-[2fr_1fr]">
           <Field label="Title"><Input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
           <Field label="Price (R, VAT incl.)"><Input required inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="249.99" /></Field>
+          <div className="sm:col-span-2"><ImagePicker storeId={storeId} label="Photo (optional)" value={image} onChange={setImage} /></div>
           <div className="sm:col-span-2">
             <Field label="Description (optional)"><Input value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
           </div>
@@ -65,8 +68,12 @@ export default function ProductsPage() {
           : (
             <ul className="divide-y divide-neutral-200">
               {products.map((p) => (
-                <li key={p.id} className="flex items-center justify-between py-3">
-                  <div>
+                <li key={p.id} className="flex items-center justify-between gap-4 py-3">
+                  {p.imageUrl
+                    // eslint-disable-next-line @next/next/no-img-element -- merchant uploads on our storage/CDN
+                    ? <img src={p.imageUrl} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                    : <div className="h-12 w-12 shrink-0 rounded-lg bg-neutral-100" aria-hidden />}
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium">{p.title}</p>
                     <p className="text-sm text-neutral-500">/products/{p.handle}</p>
                   </div>

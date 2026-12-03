@@ -53,3 +53,6 @@ button {
   background: var(--accent); color: #fff; cursor: pointer;
 }
 button:disabled { opacity: .6; cursor: not-allowed; }
+
+.announcement { background: var(--accent); color: #fff; text-align: center; padding: .5rem 1rem; font-size: .875rem; }
+.brand img { display: block; height: 40px; width: auto; }

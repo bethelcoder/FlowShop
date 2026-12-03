@@ -10,12 +10,10 @@ namespace Flowshop.Modules.Catalog.Persistence;
 /// 1. an EF query filter on TenantId (and TenantId stamped on insert), and
 /// 2. Postgres row-level security (see the InitialCatalog migration), fed by TenantSessionInterceptor.
 /// </summary>
-public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options, ITenantContext tenant) : DbContext(options)
+public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options, ITenantContext tenant)
+    : TenantDbContext(options, tenant)
 {
     public const string Schema = "catalog";
-
-    // Evaluated per query, so the filter always uses the current request's store.
-    private Guid? CurrentTenantId => tenant.TenantId;
 
     public DbSet<Product> Products => Set<Product>();
 
@@ -34,33 +32,5 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options,
             product.Property(p => p.ImageUrl).HasMaxLength(2048);
             product.HasQueryFilter(p => p.TenantId == CurrentTenantId);
         });
-    }
-
-    public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
-    {
-        StampTenant();
-        return base.SaveChangesAsync(cancellationToken);
-    }
-
-    public override int SaveChanges()
-    {
-        StampTenant();
-        return base.SaveChanges();
-    }
-
-    private void StampTenant()
-    {
-        foreach (var entry in ChangeTracker.Entries<ITenantOwned>())
-        {
-            if (entry.State == EntityState.Added)
-            {
-                entry.Entity.TenantId = tenant.RequireTenantId();
-            }
-            else if (entry.State is EntityState.Modified or EntityState.Deleted
-                     && entry.Entity.TenantId != tenant.RequireTenantId())
-            {
-                throw new InvalidOperationException("Refusing to change data that belongs to another store.");
-            }
-        }
     }
 }

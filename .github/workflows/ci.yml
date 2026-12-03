@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dotnet:
+    name: .NET build and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore Flowshop.slnx
+      - run: dotnet build Flowshop.slnx --no-restore -c Release -warnaserror
+      # Includes Flowshop.DatabaseTests: Testcontainers starts a real Postgres (Docker is available on ubuntu runners)
+      # and proves row-level security and the outbox against the real migrations.
+      - run: dotnet test Flowshop.slnx --no-build -c Release --logger "trx" --results-directory test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: test-results
+
+  web:
+    name: Dashboard lint, types and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/platform/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npx tsc --noEmit
+      - run: npm run build
+
+  images:
+    name: Container images build
+    runs-on: ubuntu-latest
+    needs: [dotnet, web]
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f src/Flowshop.Platform.Host/Dockerfile -t flowshop-platform .
+      - run: docker build -f src/Flowshop.Storefront.Host/Dockerfile -t flowshop-storefront .
+      - run: docker build -t flowshop-web web/platform

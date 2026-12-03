@@ -1,7 +1,7 @@
 using Flowshop.Modules.Tenancy.Contracts;
 using Flowshop.Modules.Tenancy.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
 
 namespace Flowshop.Modules.Tenancy.Application;
@@ -17,29 +17,33 @@ public interface IStoreResolver
     Task<StoreInfo?> ResolveByHostAsync(string host, CancellationToken ct = default);
 }
 
-/// <summary>Finds the store for an incoming storefront request from its host name. Cached briefly.</summary>
-public sealed class StoreResolver(TenancyDbContext db, IMemoryCache cache, IOptions<TenancyOptions> options) : IStoreResolver
+/// <summary>
+/// Finds the store for an incoming storefront request from its host name. Cached in HybridCache
+/// (in-process + Redis), including "no store here" answers so random host names can't flood the database.
+/// </summary>
+public sealed class StoreResolver(TenancyDbContext db, HybridCache cache, IOptions<TenancyOptions> options) : IStoreResolver
 {
-    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
-
     public async Task<StoreInfo?> ResolveByHostAsync(string host, CancellationToken ct = default)
     {
         var hostName = HostParser.Normalize(host);
         if (hostName.Length == 0) return null;
 
-        if (cache.TryGetValue(CacheKey(hostName), out StoreInfo? cached)) return cached;
+        var cached = await cache.GetOrCreateAsync(CacheKey(hostName), async token =>
+        {
+            var subdomain = HostParser.GetSubdomain(hostName, options.Value.RootDomain);
+            var store = subdomain is not null
+                ? await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Subdomain == subdomain, token)
+                : await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.CustomDomain == hostName, token);
+            return new CachedStore(store is null ? null : StoreService.ToInfo(store));
+        }, cancellationToken: ct);
 
-        var subdomain = HostParser.GetSubdomain(hostName, options.Value.RootDomain);
-        var store = subdomain is not null
-            ? await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Subdomain == subdomain, ct)
-            : await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.CustomDomain == hostName, ct);
-
-        var info = store is null ? null : StoreService.ToInfo(store);
-        cache.Set(CacheKey(hostName), info, CacheFor);
-        return info;
+        return cached.Store;
     }
 
-    private static string CacheKey(string host) => $"tenancy:host:{host}";
+    internal static string CacheKey(string normalizedHost) => $"tenancy:host:{normalizedHost}";
+
+    /// <summary>Wrapper so "not found" (null) is cached too.</summary>
+    public sealed record CachedStore(StoreInfo? Store);
 }
 
 public static class HostParser

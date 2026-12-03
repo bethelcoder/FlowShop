@@ -1,3 +1,7 @@
+using Microsoft.Extensions.DependencyInjection;
+using Flowshop.Modules.Identity.Persistence;
+using Flowshop.BuildingBlocks.Messaging;
+using Flowshop.BuildingBlocks.Email;
 using System.Security.Claims;
 using Flowshop.BuildingBlocks.Tenancy;
 using Flowshop.Modules.Identity.Application;
@@ -84,16 +88,30 @@ public sealed class StoreAccessMiddleware(RequestDelegate next)
     }
 }
 
-/// <summary>DEVELOPMENT: writes emails (confirm, reset password) to the log instead of sending them.</summary>
-public sealed class LogEmailSender(ILogger<LogEmailSender> logger) : IEmailSender<MerchantUser>
+/// <summary>
+/// Identity's own emails (confirm address, reset password) go through the outbox like every other
+/// email, so they are retried if the mail server is down. Singleton (Identity's endpoints resolve it
+/// once at startup), so each email gets its own scope and DbContext.
+/// </summary>
+public sealed class OutboxEmailSender(IServiceScopeFactory scopes) : IEmailSender<MerchantUser>
 {
-    public Task SendConfirmationLinkAsync(MerchantUser user, string email, string confirmationLink) => Log(email, "Confirm your email", confirmationLink);
-    public Task SendPasswordResetLinkAsync(MerchantUser user, string email, string resetLink) => Log(email, "Reset your password", resetLink);
-    public Task SendPasswordResetCodeAsync(MerchantUser user, string email, string resetCode) => Log(email, "Password reset code", resetCode);
+    public Task SendConfirmationLinkAsync(MerchantUser user, string email, string confirmationLink) =>
+        Queue(EmailLayout.Build(email, "Confirm your email address",
+            ["Confirm this address to finish setting up your Flowshop account."], "Confirm email", confirmationLink));
 
-    private Task Log(string email, string subject, string body)
+    public Task SendPasswordResetLinkAsync(MerchantUser user, string email, string resetLink) =>
+        Queue(EmailLayout.Build(email, "Reset your Flowshop password",
+            ["Someone (hopefully you) asked to reset your password. If it wasn't you, ignore this email."], "Reset password", resetLink));
+
+    public Task SendPasswordResetCodeAsync(MerchantUser user, string email, string resetCode) =>
+        Queue(EmailLayout.Build(email, "Your Flowshop password reset code",
+            [$"Your reset code is {resetCode}.", "If you didn't ask to reset your password, ignore this email."]));
+
+    private async Task Queue(SendEmail message)
     {
-        logger.LogInformation("[dev email] To: {Email} | {Subject} | {Body}", email, subject, body);
-        return Task.CompletedTask;
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<FlowshopIdentityDbContext>();
+        db.Enqueue(message);
+        await db.SaveChangesAsync();
     }
 }

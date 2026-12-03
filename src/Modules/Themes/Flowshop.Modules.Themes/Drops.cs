@@ -23,4 +23,5 @@ public sealed record StorefrontPage(
     ShopDrop Shop,
     string PageTitle,
     IReadOnlyList<ProductDrop>? Products = null,
-    ProductDrop? Product = null);
+    ProductDrop? Product = null,
+    IReadOnlyDictionary<string, object>? Settings = null);

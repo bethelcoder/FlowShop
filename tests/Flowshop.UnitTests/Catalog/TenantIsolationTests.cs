@@ -20,7 +20,7 @@ public class TenantIsolationTests
         var tenant = new TenantContext();
         if (storeId is { } id) tenant.SetTenant(id);
         var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseInMemoryDatabase(_database).Options, tenant);
-        return (db, new ProductService(db));
+        return (db, new ProductService(db, Microsoft.Extensions.Options.Options.Create(new CatalogOptions())));
     }
 
     [Fact]

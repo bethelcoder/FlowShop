@@ -1,0 +1,16 @@
+{
+  "name": "Boutique",
+  "description": "Big photos and elegant type for clothing, jewellery and beauty brands. Two products per row on phones.",
+  "bestFor": "Fashion and beauty",
+  "preview": { "background": "#fbf7f2", "accent": "#8a3b2f", "ink": "#2a2420" },
+  "settings": [
+    { "id": "accent_color", "type": "color", "label": "Accent colour", "default": "#8a3b2f" },
+    { "id": "background", "type": "select", "label": "Background", "default": "cream", "options": [ { "value": "cream", "label": "Cream" }, { "value": "white", "label": "White" }, { "value": "blush", "label": "Blush" } ] },
+    { "id": "logo", "type": "image", "label": "Logo", "default": "", "help": "PNG, JPG or WebP. Leave empty to show your store name." },
+    { "id": "hero_heading", "type": "text", "label": "Home page heading", "default": "New season, made in South Africa", "maxLength": 80 },
+    { "id": "tagline", "type": "text", "label": "Home page text", "default": "Delivered to your door or your nearest pickup point.", "maxLength": 160 },
+    { "id": "announcement", "type": "text", "label": "Announcement bar", "default": "", "maxLength": 120, "placeholder": "Free delivery on orders over R750" },
+    { "id": "instagram", "type": "text", "label": "Instagram username", "default": "", "maxLength": 30, "pattern": "^[A-Za-z0-9._]{1,30}$", "placeholder": "yourbrand", "help": "letters, numbers, dots and underscores only, without the @." },
+    { "id": "show_vat_note", "type": "checkbox", "label": "Say \"VAT included\" in the footer", "default": "true" }
+  ]
+}

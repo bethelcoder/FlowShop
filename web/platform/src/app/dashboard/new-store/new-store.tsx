@@ -23,7 +23,7 @@ export default function NewStorePage() {
       const store = await createStore(name, subdomain.toLowerCase());
       await refresh();
       selectStore(store.id);
-      router.push("/dashboard");
+      router.push("/dashboard/setup");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Couldn't create the store.");
       setBusy(false);

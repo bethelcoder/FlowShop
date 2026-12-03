@@ -9,6 +9,7 @@ public static class ThemesModule
     {
         services.Configure<ThemeOptions>(configuration.GetSection("Themes"));
         services.AddSingleton<LiquidThemeRenderer>();
+        services.AddSingleton<ThemeCatalog>();
         return services;
     }
 }

@@ -1,3 +1,4 @@
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.Modules.Identity.Domain;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -18,6 +19,7 @@ public sealed class FlowshopIdentityDbContext(DbContextOptions<FlowshopIdentityD
     {
         base.OnModelCreating(builder);
         builder.HasDefaultSchema(Schema);
+        builder.AddOutbox(); // emails (invitations, password resets) are queued here
 
         builder.Entity<StoreMembership>(m =>
         {

@@ -63,6 +63,8 @@ public sealed partial class LiquidThemeRenderer(IOptions<ThemeOptions> options)
         context.SetValue("template", page.Template);
         if (page.Products is not null) context.SetValue("products", page.Products);
         if (page.Product is not null) context.SetValue("product", page.Product);
+        // Theme settings: {{ settings.accent_color }}, {% if settings.show_vat_note %} ...
+        context.SetValue("settings", page.Settings ?? new Dictionary<string, object>());
         return context;
     }
 

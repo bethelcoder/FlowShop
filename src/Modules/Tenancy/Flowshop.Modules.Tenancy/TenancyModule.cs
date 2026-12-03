@@ -1,4 +1,7 @@
 using Flowshop.BuildingBlocks;
+using Flowshop.BuildingBlocks.Caching;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.Modules.Tenancy.Application;
 using Flowshop.Modules.Tenancy.Contracts;
 using Flowshop.Modules.Tenancy.Persistence;
@@ -16,7 +19,9 @@ public static class TenancyModule
     public static IServiceCollection AddTenancyModule(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddBuildingBlocks();
-        services.AddMemoryCache();
+        services.AddHybridCache(); // no-op if the host already configured it (Redis-backed)
+        services.TryAddSingleton<ICacheInvalidator, LocalCacheInvalidator>();
+        services.AddSingleton(TimeProvider.System);
         services.Configure<TenancyOptions>(configuration.GetSection("Tenancy"));
 
         services.AddDbContext<TenancyDbContext>(options =>
@@ -25,6 +30,7 @@ public static class TenancyModule
 
         services.AddScoped<StoreService>();
         services.AddScoped<IStoreResolver, StoreResolver>();
+        services.AddMessageType<StoreWentLive>();
         return services;
     }
 

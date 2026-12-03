@@ -1,4 +1,6 @@
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.Modules.Tenancy.Domain;
+using Flowshop.BuildingBlocks.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace Flowshop.Modules.Tenancy.Persistence;
@@ -16,6 +18,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.AddOutbox();
 
         modelBuilder.Entity<Store>(store =>
         {
@@ -29,6 +32,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
             store.Property(s => s.ThemeName).HasMaxLength(64).IsRequired();
             store.Property(s => s.Currency).HasMaxLength(3).IsRequired();
             store.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
+            store.Property(s => s.ThemeSettings).HasColumnType("jsonb").HasConversion(JsonDictionary.Converter, JsonDictionary.Comparer);
         });
     }
 }

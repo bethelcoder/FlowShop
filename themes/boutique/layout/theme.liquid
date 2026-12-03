@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }}</title>
+  <link rel="stylesheet" href="{{ 'boutique.css' | asset_url }}">
+  <style>:root { --accent: {{ settings.accent_color }}; }</style>
+</head>
+<body class="bg-{{ settings.background }} template-{{ template }}">
+  {% if settings.announcement != blank %}<div class="announcement">{{ settings.announcement }}</div>{% endif %}
+  <header class="masthead">
+    <a class="brand" href="/">
+      {% if settings.logo != blank %}<img src="{{ settings.logo }}" alt="{{ shop.name }}" height="56">{% else %}{{ shop.name }}{% endif %}
+    </a>
+  </header>
+
+  <main class="page">
+    {{ content_for_layout }}
+  </main>
+
+  <footer class="footer">
+    {% if settings.instagram != blank %}<p><a href="https://instagram.com/{{ settings.instagram }}" rel="noopener">Instagram @{{ settings.instagram }}</a></p>{% endif %}
+    <p>&copy; {{ 'now' | date: '%Y' }} {{ shop.name }}{% if settings.show_vat_note %} · Prices in {{ shop.currency }}, VAT included{% endif %}</p>
+  </footer>
+</body>
+</html>

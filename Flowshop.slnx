@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/src/BuildingBlocks/">
     <Project Path="src/BuildingBlocks/Flowshop.BuildingBlocks/Flowshop.BuildingBlocks.csproj" />
+    <Project Path="src/BuildingBlocks/Flowshop.ServiceDefaults/Flowshop.ServiceDefaults.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
   <Folder Name="/src/Modules/Catalog/">
@@ -12,6 +13,15 @@
   </Folder>
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/Flowshop.Modules.Identity/Flowshop.Modules.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Notifications/">
+    <Project Path="src/Modules/Notifications/Flowshop.Modules.Notifications/Flowshop.Modules.Notifications.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Payments/">
+    <Project Path="src/Modules/Payments/Flowshop.Modules.Payments/Flowshop.Modules.Payments.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Shipping/">
+    <Project Path="src/Modules/Shipping/Flowshop.Modules.Shipping/Flowshop.Modules.Shipping.csproj" />
   </Folder>
   <Folder Name="/src/Modules/Tenancy/">
     <Project Path="src/Modules/Tenancy/Flowshop.Modules.Tenancy/Flowshop.Modules.Tenancy.csproj" />
@@ -21,6 +31,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Flowshop.Architecture.Tests/Flowshop.Architecture.Tests.csproj" />
+    <Project Path="tests/Flowshop.DatabaseTests/Flowshop.DatabaseTests.csproj" />
     <Project Path="tests/Flowshop.IntegrationTests/Flowshop.IntegrationTests.csproj" />
     <Project Path="tests/Flowshop.UnitTests/Flowshop.UnitTests.csproj" />
   </Folder>

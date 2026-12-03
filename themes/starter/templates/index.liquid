@@ -1,6 +1,6 @@
 <section class="hero">
   <h1>{{ shop.name }}</h1>
-  <p>Shop online, pay with card or instant EFT, delivered to your door or a pickup point.</p>
+  {% if settings.tagline != blank %}<p>{{ settings.tagline }}</p>{% endif %}
 </section>
 
 {% if products.size > 0 %}

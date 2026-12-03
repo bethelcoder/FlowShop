@@ -1,0 +1,14 @@
+<section class="hero">
+  <h1>{{ settings.hero_heading }}</h1>
+  {% if settings.tagline != blank %}<p>{{ settings.tagline }}</p>{% endif %}
+</section>
+
+{% if products.size > 0 %}
+  <ul class="grid">
+    {% for product in products %}
+      <li>{% render 'product-card', product: product %}</li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="empty">The collection is on its way. Check back soon.</p>
+{% endif %}

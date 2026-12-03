@@ -6,19 +6,63 @@ Online stores for South Africa: a shared .NET backend, Liquid storefront themes,
 
 ```
 src/
-  BuildingBlocks/            tenant context, RLS session interceptor, ITenantOwned
+  BuildingBlocks/
+    Flowshop.BuildingBlocks/ tenant context, RLS helpers, outbox, email layout, blob storage, preview tokens
+    Flowshop.ServiceDefaults/ OpenTelemetry, Redis (HybridCache, page cache, invalidation), Data Protection, health checks
   Modules/
-    Tenancy/                 stores (tenants), subdomain rules, host → store resolver
-    Catalog/                 products (tenant-owned, EF filter + Postgres RLS)
-    Themes/                  Liquid rendering with Fluid (allow-listed drops, step/recursion limits)
+    Tenancy/                 stores (tenants), subdomains, host → store resolver (cached), go-live
     Identity/                merchant accounts, 2FA, store memberships, roles, staff invitations
-  Flowshop.Platform.Host/    merchant API (port 5100); composes modules, onboarding endpoints
-  Flowshop.Storefront.Host/  shopper-facing stores, resolved by host name (port 5200)
-themes/starter/              first theme: layout, templates, snippets, assets
-web/platform/                Next.js: landing, sign-up, sign-in, invites, dashboard
-tests/                       unit, integration (in-memory API) and module-boundary tests
-db/init/                     creates the non-superuser app role in local Postgres
+    Catalog/                 products (tenant-owned, EF filter + Postgres RLS)
+    Themes/                  Liquid rendering with Fluid, theme catalog + settings schemas
+    Payments/                PayFast, Yoco, Ozow, bank transfer: the merchant's own accounts, secrets encrypted
+    Shipping/                delivery options: courier, pickup point, collection
+    Notifications/           sends emails from the outbox (SMTP)
+  Flowshop.Platform.Host/    merchant API + background worker (port 5100); `migrate` command
+  Flowshop.Storefront.Host/  shopper-facing stores, resolved by host name (port 5200); Redis page cache
+themes/starter, themes/boutique   Liquid themes; config/theme.json declares each theme's settings
+web/platform/                Next.js: landing, sign-up, sign-in, invites, setup wizard, dashboard
+tests/                       unit, module-boundary, integration (in-memory API), database (Testcontainers Postgres)
+db/                          local Postgres init (non-superuser app role), SeaweedFS S3 config
+.github/workflows/ci.yml     build, all tests, dashboard lint/types/build, container images
 ```
+
+## Architecture (built to scale out)
+
+```
+ Next.js dashboard ──► Platform host (API + worker) ──┐
+ Shoppers ─► CDN ─► Storefront host (stateless) ──────┤
+                                                      ├─► PostgreSQL (one DB, schema per module, RLS per store)
+                                                      ├─► Redis (shared cache, page cache, invalidation pub/sub)
+                                                      ├─► S3-compatible storage (product photos, logos) + CDN
+                                                      └─► SMTP (via the outbox)
+```
+
+- **Modular monolith:** one deployable per host; each module owns its schema and talks to others only through
+  contracts or messages (enforced by `Flowshop.Architecture.Tests`).
+- **Any number of instances:** sessions and protected values use Data Protection keys stored in Postgres;
+  caches live in Redis; when a store changes, every instance drops its local copy via Redis pub/sub.
+- **Storefront page cache:** pages of live stores are cached in Redis for 5 minutes and evicted by store tag the
+  moment a merchant changes a product, theme or goes live.
+- **Transactional outbox:** a business change and the messages it causes (emails, "store went live") are saved
+  in one transaction. Workers claim batches with `FOR UPDATE SKIP LOCKED`, so many instances never handle a
+  message twice. Failures retry with back-off (30 s → 1 h) and give up after 10 attempts.
+- **Observability:** OpenTelemetry traces, metrics and logs (ASP.NET Core, HttpClient, Npgsql, outbox,
+  `flowshop.onboarding.time_to_live`). Locally they go to the Aspire dashboard at http://localhost:18888.
+- **Health:** `/health/live` (process up) and `/health/ready` (Postgres + Redis reachable) for load balancers.
+- **Abuse protection:** per-IP rate limits; sign-in endpoints allow 10 attempts a minute.
+
+## Onboarding (Phase 2)
+
+After sign-up the merchant lands on **Dashboard → Setup**, a checklist computed from each module's own data:
+
+1. **Choose your look:** Starter or Boutique, plus theme settings (colour, logo upload, texts, announcement).
+   Settings are validated against the theme's schema; logos must be uploaded (no hot-linked images).
+2. **Add your first product** with a photo (JPG/PNG/WebP checked by content, max 5 MB) and a rand price (`1 299,00` works).
+3. **Set up payments:** PayFast, Yoco, Ozow or bank transfer, on the merchant's own account. Secrets are encrypted
+   per store and never sent back to the browser (only `••••1234`).
+4. **Set up delivery:** courier, pickup point (Pargo/PUDO style) or collection, with free-delivery thresholds.
+5. **Go live** (Owners and Admins). Until then shoppers see an "opening soon" page (`noindex`); the merchant gets a
+   2-hour signed preview link. Going live emails the owners and records the time from sign-up to live.
 
 ## Merchant sign-in and access (Phase 1)
 
@@ -36,10 +80,9 @@ db/init/                     creates the non-superuser app role in local Postgre
   signed-in user's membership for that store. Only then does it set the tenant and the role claim that
   the `store:member` / `store:admin` / `store:owner` policies check. Not a member → 403.
 - **Invitations:** single-use links, valid 7 days, only work for the invited email address; only a
-  SHA-256 hash of the token is stored. Until email sending exists, the inviter copies the link from the
-  dashboard (it is also written to the API log in development).
+  SHA-256 hash of the token is stored. The invite is emailed (via the outbox); the link is also shown in the dashboard.
 
-### Auth API (Platform host)
+### API (Platform host)
 
 | Endpoint | Purpose |
 |---|---|
@@ -49,6 +92,10 @@ db/init/                     creates the non-superuser app role in local Postgre
 | `POST /api/stores`, `GET /api/stores/mine` | create a store (you become Owner), list your stores |
 | `GET/POST /api/team/...`, `POST /api/invitations/accept` | members, invitations |
 | `GET/POST /api/catalog/products` | products of the store in `X-Flowshop-Store` |
+| `GET /api/onboarding`, `POST /api/onboarding/go-live` | setup checklist, open the store |
+| `GET /api/themes`, `GET/PUT /api/store/theme`, `POST /api/store/images` | themes, theme settings, image upload |
+| `GET /api/payments/providers`, `GET/PUT/DELETE /api/payments/methods/{provider}` | payment gateways |
+| `GET/POST/PUT/DELETE /api/delivery/methods` | delivery options |
 
 ## How stores are kept apart
 
@@ -60,19 +107,26 @@ db/init/                     creates the non-superuser app role in local Postgre
 
 ## Run it locally
 
-Requirements: .NET 10 SDK, Node 22+, Docker Desktop (running). Postgres runs in Docker on port **5433**
-(not 5432) so it doesn't clash with a Postgres installed on your machine.
+Requirements: .NET 10 SDK, Node 22+, Docker Desktop (running).
 
 ```powershell
 docker compose up -d
 ```
 
+| Service | Address | Notes |
+|---|---|---|
+| PostgreSQL 17 | localhost:**5433** | not 5432, so it doesn't clash with a local Postgres |
+| Redis 8 | localhost:**6380** | |
+| SeaweedFS (S3) | http://localhost:8333 | product photos and logos |
+| Mailpit | http://localhost:8025 | every email the app sends lands here |
+| Aspire dashboard | http://localhost:18888 | traces, metrics and logs |
+
 ```powershell
 dotnet run --project src/Flowshop.Platform.Host
 ```
 
-In development the Platform host applies migrations (as the admin DB user) and seeds a **Demo Boutique** store
-(no owner; create your own store to try the dashboard).
+In development the Platform host applies migrations (as the admin DB user), creates the storage bucket and seeds a
+live **Demo Boutique** store (no owner; create your own store to try the dashboard).
 
 ```powershell
 dotnet run --project src/Flowshop.Storefront.Host
@@ -82,10 +136,11 @@ dotnet run --project src/Flowshop.Storefront.Host
 cd web/platform; copy .env.example .env.local; npm run dev
 ```
 
-1. Open http://localhost:3000/signup, create an account and store. You land in the dashboard.
-2. Add products, then click **View store** (`http://<address>.shops.localhost:5200`; Chrome and Edge resolve `*.localhost` automatically).
-3. Team → invite a colleague, open the link in another browser profile, create the account, join.
-4. Security → turn on two-step sign-in.
+1. Open http://localhost:3000/signup, create an account and store. You land in the setup wizard.
+2. Work through the steps, use **Preview store**, then **Go live**. The store is at
+   `http://<address>.shops.localhost:5200` (Chrome and Edge resolve `*.localhost` automatically).
+3. Check http://localhost:8025 for the "your store is live" email.
+4. Team → invite a colleague; Security → turn on two-step sign-in.
 
 API reference (dev): http://localhost:5100/openapi/v1.json
 
@@ -95,8 +150,16 @@ API reference (dev): http://localhost:5100/openapi/v1.json
 dotnet test Flowshop.slnx
 ```
 
-The integration tests run the real Platform API in memory (in-memory databases) and cover sign-in, store
-access, roles and invitations. They don't cover Postgres RLS; that needs a Testcontainers suite (next step).
+Docker must be running: `Flowshop.DatabaseTests` starts a throwaway Postgres 17 with Testcontainers, runs the real
+migrations and connects as the non-superuser app role. It proves that:
+
+- every table with a `TenantId` has forced row-level security (a new table without a policy fails the build);
+- a store can't read, change, delete or move another store's rows, even with EF filters turned off or raw SQL;
+- payment secrets are stored encrypted;
+- parallel outbox workers handle each message exactly once, and failures are kept and retried.
+
+`Flowshop.IntegrationTests` run the real Platform API in memory: sign-in, store access, roles, invitations and the
+whole onboarding flow.
 
 ## Adding a migration
 
@@ -104,19 +167,51 @@ access, roles and invitations. They don't cover Postgres RLS; that needs a Testc
 dotnet ef migrations add <Name> --context CatalogDbContext --project src/Modules/Catalog/Flowshop.Modules.Catalog --startup-project src/Flowshop.Platform.Host --output-dir Persistence/Migrations
 ```
 
-Every new tenant-owned table needs its own RLS policy and grants in its migration (copy `InitialCatalog`).
+Every new tenant-owned table needs `RowLevelSecurity.EnableForTable(...)` in its migration (copy `InitialCatalog`);
+other tables the app uses need `RowLevelSecurity.GrantToApp(...)`.
+
+
+## Deploying
+
+Three images, built by CI (`docker build` from the repo root for the .NET hosts):
+
+| Image | Dockerfile | Scale |
+|---|---|---|
+| `flowshop-platform` | `src/Flowshop.Platform.Host/Dockerfile` | 2+ instances; also runs the outbox workers |
+| `flowshop-storefront` | `src/Flowshop.Storefront.Host/Dockerfile` | stateless, scale freely behind a CDN |
+| `flowshop-web` | `web/platform/Dockerfile` (build args `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STORE_ROOT`) | stateless |
+
+Once per deploy, before new instances start (CI/CD step or a job):
+
+```powershell
+docker run --rm -e Migrations__AdminConnectionString="<admin connection string>" -e ConnectionStrings__Flowshop="<app connection string>" flowshop-platform migrate
+```
+
+Settings (environment variables; `__` = nesting):
+
+- `ConnectionStrings__Flowshop` as the `flowshop_app` role (create it like `db/init`), `ConnectionStrings__Redis`.
+  Add `Gss Encryption Mode=Disable` to Postgres connection strings in containers to skip a harmless Kerberos warning.
+- `Storage__ServiceUrl`, `Storage__Bucket`, `Storage__AccessKey`, `Storage__SecretKey`, `Storage__PublicBaseUrl` (CDN URL).
+- `Smtp__Host`, `Smtp__UserName`, `Smtp__Password`, `Smtp__FromAddress`.
+- `OTEL_EXPORTER_OTLP_ENDPOINT` for traces/metrics/logs (e.g. Azure Monitor or Grafana via an OTel collector).
+- `ForwardedHeaders__Enabled=true` and `ForwardedHeaders__KnownNetworks__0=<load balancer subnet>` behind a proxy.
+- `PlatformWebOrigin` (dashboard URL, for CORS), `Storefront__UrlTemplate`, `Tenancy__RootDomain`.
+
+Suggested hosting: Azure South Africa North (Container Apps, Azure Database for PostgreSQL Flexible Server,
+Azure Cache for Redis, Blob Storage through an S3-compatible gateway or a later Azure Blob adapter, Front Door CDN).
+Keeping data in South Africa helps with POPIA.
 
 ## Next steps
 
-- **Testcontainers + Postgres** suite to prove RLS and run the real migrations in CI.
-- **Email sending** (invites, confirm email, password reset), then require confirmed emails.
-- **Phase 2 – Onboarding wizard:** theme pick → first product → payments → delivery → go live.
-- **Phase 3–4:** collections, variants, images, cart/checkout with PayFast, Yoco, Ozow and PayShap, VAT invoices.
-- **Later:** OpenIddict (OAuth) when third-party apps or a mobile app need API access; the dashboard keeps cookies.
-- **Production:** HTTPS-only cookies, dashboard and API on the same site (e.g. `app.flowshop.co.za` and
-  `api.flowshop.co.za`), migrations from CI/CD, CDN/output caching for storefronts, custom domains with automatic TLS.
+- **Phase 3 – Catalog and storefront:** variants, collections, multiple images, SEO pages, sitemap, image resizing.
+- **Phase 4 – Cart and checkout:** PayFast, Yoco and Ozow hosted checkouts with idempotent webhooks through the
+  outbox, orders, VAT invoices, order emails and WhatsApp.
+- **Phase 5:** Bob Go/Pargo delivery quotes, custom domains with automatic TLS, Shopify/WooCommerce CSV import.
+- Confirm email addresses and password reset (email sending is now in place).
+- A Redis-backed rate limiter if exact global limits across many instances are needed.
 
 ## Licensing note
 
 Built from scratch. Do not copy, port or adapt code from Virto Commerce (its licence treats SaaS use as distribution).
-Fluid (MIT) is used for Liquid templating; qrcode.react (ISC) for 2FA QR codes.
+Fluid (MIT) is used for Liquid templating; qrcode.react (ISC) for 2FA QR codes; MailKit (MIT) for email;
+AWSSDK.S3 (Apache-2.0) for storage; OpenTelemetry (Apache-2.0); Testcontainers (MIT) in tests.
