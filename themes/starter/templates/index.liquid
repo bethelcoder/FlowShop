@@ -1,0 +1,14 @@
+<section class="hero">
+  <h1>{{ shop.name }}</h1>
+  <p>Shop online, pay with card or instant EFT, delivered to your door or a pickup point.</p>
+</section>
+
+{% if products.size > 0 %}
+  <ul class="product-grid">
+    {% for product in products %}
+      <li>{% render 'product-card', product: product %}</li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <p class="empty">No products yet. Check back soon!</p>
+{% endif %}

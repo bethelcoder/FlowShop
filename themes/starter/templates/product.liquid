@@ -1,0 +1,15 @@
+<article class="product">
+  {% if product.featured_image %}
+    <img src="{{ product.featured_image }}" alt="{{ product.title }}" width="800" height="800">
+  {% endif %}
+  <div class="product-info">
+    <h1>{{ product.title }}</h1>
+    <p class="price">
+      {{ product.price | money }}
+      {% if product.on_sale %}<s>{{ product.compare_at_price | money }}</s>{% endif %}
+    </p>
+    {% if product.description %}<div class="description">{{ product.description | newline_to_br }}</div>{% endif %}
+    <button type="button" disabled title="Checkout arrives in Phase 4">Add to cart</button>
+  </div>
+</article>
+<p><a href="/">&larr; Back to all products</a></p>

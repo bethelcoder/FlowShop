@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ page_title }}</title>
+  <link rel="stylesheet" href="{{ 'theme.css' | asset_url }}">
+</head>
+<body class="template-{{ template }}">
+  <header class="site-header">
+    <a class="brand" href="/">{{ shop.name }}</a>
+  </header>
+
+  <main class="container">
+    {{ content_for_layout }}
+  </main>
+
+  <footer class="site-footer">
+    <p>&copy; {{ 'now' | date: '%Y' }} {{ shop.name }} · Prices in {{ shop.currency }}, VAT included</p>
+  </footer>
+</body>
+</html>

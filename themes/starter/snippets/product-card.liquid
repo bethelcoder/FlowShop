@@ -1,0 +1,12 @@
+<a class="product-card" href="{{ product.url }}">
+  {% if product.featured_image %}
+    <img src="{{ product.featured_image }}" alt="{{ product.title }}" loading="lazy" width="400" height="400">
+  {% else %}
+    <div class="placeholder" aria-hidden="true"></div>
+  {% endif %}
+  <h2>{{ product.title }}</h2>
+  <p class="price">
+    {{ product.price | money }}
+    {% if product.on_sale %}<s>{{ product.compare_at_price | money }}</s>{% endif %}
+  </p>
+</a>
