@@ -60,7 +60,8 @@ db/init/                     creates the non-superuser app role in local Postgre
 
 ## Run it locally
 
-Requirements: .NET 10 SDK, Node 22+, Docker Desktop (running).
+Requirements: .NET 10 SDK, Node 22+, Docker Desktop (running). Postgres runs in Docker on port **5433**
+(not 5432) so it doesn't clash with a Postgres installed on your machine.
 
 ```powershell
 docker compose up -d
