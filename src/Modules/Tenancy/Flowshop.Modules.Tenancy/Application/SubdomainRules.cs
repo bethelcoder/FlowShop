@@ -9,6 +9,7 @@ public static partial class SubdomainRules
     {
         "www", "api", "admin", "app", "dashboard", "platform", "auth", "login", "account", "accounts",
         "mail", "email", "cdn", "assets", "static", "help", "support", "status", "docs", "blog", "billing", "checkout",
+        "domains", // the CNAME target merchants point their own domains at (Tenancy:CustomDomainTarget)
     };
 
     [GeneratedRegex("^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])$")]

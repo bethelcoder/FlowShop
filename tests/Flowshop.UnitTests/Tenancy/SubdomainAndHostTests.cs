@@ -18,6 +18,7 @@ public class SubdomainAndHostTests
     [InlineData("ac--me")]
     [InlineData("acme.shop")]
     [InlineData("admin")]
+    [InlineData("domains")]
     [InlineData("WWW")]
     public void Rejects_invalid_or_reserved_subdomains(string value) => Assert.NotNull(SubdomainRules.Validate(value));
 
