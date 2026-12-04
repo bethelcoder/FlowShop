@@ -3,7 +3,7 @@
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
-import { disableTwoFactor, enableTwoFactor, twoFactorStatus, type TwoFactorInfo } from "@/lib/api";
+import { ApiError, changePassword, disableTwoFactor, enableTwoFactor, twoFactorStatus, type TwoFactorInfo } from "@/lib/api";
 import { useSession } from "../session";
 
 function authenticatorUri(email: string, sharedKey: string) {
@@ -90,6 +90,49 @@ export default function SecurityPage() {
             </form>
           )}
       </Card>
+
+      <ChangePassword />
     </>
+  );
+}
+
+function ChangePassword() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [repeat, setRepeat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setMessage(null);
+    if (next !== repeat) return setError("The two new passwords don't match.");
+    setBusy(true);
+    setError(null);
+    try {
+      await changePassword(current, next);
+      setCurrent(""); setNext(""); setRepeat("");
+      setMessage("Password changed. Your other devices will be signed out within a few minutes.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Couldn't change your password.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Password">
+      <form onSubmit={onSubmit} className="grid gap-4 sm:grid-cols-3">
+        <Field label="Current password"><Input type="password" required autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
+        <Field label="New password"><Input type="password" required minLength={10} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>
+        <Field label="New password again"><Input type="password" required minLength={10} autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} /></Field>
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+          <Button type="submit" disabled={busy}>{busy ? "Saving…" : "Change password"}</Button>
+          {message && <span className="text-sm text-emerald-700">{message}</span>}
+          <ErrorText>{error}</ErrorText>
+        </div>
+      </form>
+    </Card>
   );
 }

@@ -50,9 +50,17 @@ public static class IdentityModule
                 o.Password.RequireDigit = false; // length beats composition rules (NIST SP 800-63B)
                 o.Lockout.MaxFailedAccessAttempts = 5;
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
-                o.SignIn.RequireConfirmedEmail = false; // flip on once real email sending exists
+                // Sign-in works before the email is confirmed (merchants can start straight away); the
+                // dashboard nags until they confirm, and a password reset confirms it.
+                o.SignIn.RequireConfirmedEmail = false;
+                o.Tokens.PasswordResetTokenProvider = PasswordResetTokenProviderOptions.ProviderName;
             })
-            .AddEntityFrameworkStores<FlowshopIdentityDbContext>();
+            .AddEntityFrameworkStores<FlowshopIdentityDbContext>()
+            .AddTokenProvider<PasswordResetTokenProvider>(PasswordResetTokenProviderOptions.ProviderName);
+
+        // A password reset or change signs out the merchant's other browsers within five minutes.
+        services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(5));
+        services.AddMemoryCache();
 
         // The dashboard signs in with an HttpOnly cookie (no tokens in browser JavaScript).
         services.ConfigureApplicationCookie(o =>
@@ -79,6 +87,7 @@ public static class IdentityModule
         // /forgotPassword, /resetPassword, /confirmEmail ...
         var auth = app.MapGroup("/api/auth").WithTags("Auth");
         auth.MapIdentityApi<MerchantUser>();
+        app.MapAccountRecoveryEndpoints();
 
         auth.MapPost("/logout", async (SignInManager<MerchantUser> signIn) =>
         {

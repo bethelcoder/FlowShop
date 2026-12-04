@@ -36,7 +36,7 @@ function LoginForm() {
       if (err instanceof ApiError && err.detail === "RequiresTwoFactor") {
         setNeedsCode(true);
       } else if (err instanceof ApiError && err.detail === "LockedOut") {
-        setError("Too many attempts. Try again in 15 minutes.");
+        setError("Too many attempts. Try again in 15 minutes, or reset your password to get back in now.");
       } else {
         setError(needsCode ? "That code didn't work." : "Wrong email or password.");
       }
@@ -49,7 +49,7 @@ function LoginForm() {
       <Field label="Email">
         <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={needsCode} />
       </Field>
-      <Field label="Password">
+      <Field label="Password" hint={!needsCode && <Link className="self-start text-sm text-emerald-700 underline" href="/forgot-password">Forgot your password?</Link>}>
         <Input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={needsCode} />
       </Field>
 

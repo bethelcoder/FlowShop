@@ -125,6 +125,14 @@ Known limits:
   so no tokens are exposed to browser JavaScript. Passwords: at least 10 characters (length over
   composition rules); 5 failed attempts lock the account for 15 minutes.
 - **Two-step sign-in (TOTP):** set up under Dashboard → Security with any authenticator app; recovery codes included.
+- **Forgot password:** "Forgot your password?" on the sign-in page emails a link to `/reset-password`. The link
+  works once, for one hour, and also confirms the email address and lifts a lockout. The answer is the same
+  whether or not the account exists, and an address gets at most one reset email every two minutes.
+  A reset or change emails "your password was changed" and signs out other browsers within five minutes
+  (two-step sign-in is still required afterwards).
+- **Email confirmation:** sign-up emails a link to `/confirm-email` (valid 24 hours). Merchants can work before
+  confirming; the dashboard shows a banner with "Send the link again" until they do.
+- **Change password:** Dashboard → Security. This browser stays signed in.
 - **Stores and roles:** a merchant can belong to many stores, each with a role:
   | Role | Can |
   |---|---|
@@ -144,6 +152,9 @@ Known limits:
 | `POST /api/auth/register`, `POST /api/auth/login?useCookies=true` | create account, sign in (send `twoFactorCode` when asked) |
 | `POST /api/auth/logout`, `GET /api/me` | sign out, current user + memberships |
 | `POST /api/auth/manage/2fa` | 2FA status / enable / disable |
+| `POST /api/auth/password/forgot`, `POST /api/auth/password/reset` | email a reset link, set a new password with it |
+| `POST /api/auth/password/change` | change password while signed in |
+| `GET /api/auth/confirmEmail`, `POST /api/auth/resendConfirmationEmail` | confirm an email address, send the link again |
 | `POST /api/stores`, `GET /api/stores/mine` | create a store (you become Owner), list your stores |
 | `GET/POST /api/team/...`, `POST /api/invitations/accept` | members, invitations |
 | `GET/POST /api/catalog/products` | products of the store in `X-Flowshop-Store` |
@@ -267,7 +278,6 @@ Keeping data in South Africa helps with POPIA.
 - Image resizing (thumbnails, WebP) for faster pages on mobile data.
 - Refunds through the gateways' APIs (today the merchant refunds in their PayFast/Yoco/Ozow account).
 - **Phase 5:** Bob Go/Pargo delivery quotes, custom domains with automatic TLS, Shopify/WooCommerce CSV import.
-- Confirm email addresses and password reset (email sending is now in place).
 - A Redis-backed rate limiter if exact global limits across many instances are needed.
 
 ## Licensing note
