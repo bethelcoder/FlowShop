@@ -26,6 +26,7 @@ export type Product = {
   id: string; title: string; handle: string; description: string | null; status: ProductStatus; priceCents: number;
   compareAtPriceCents: number | null; imageUrl: string | null; seoTitle: string | null; seoDescription: string | null;
   images: ProductImage[]; options: ProductOption[]; variants: Variant[]; collectionIds: string[]; updatedAt: string; available: boolean;
+  weightGrams: number | null;
 };
 export type VariantInput = {
   id: string | null; option1: string | null; option2: string | null; option3: string | null; priceCents: number;
@@ -35,6 +36,7 @@ export type SaveProduct = {
   title: string; priceCents: number; description?: string | null; imageUrl?: string | null; handle?: string | null; status?: ProductStatus;
   seoTitle?: string | null; seoDescription?: string | null; images?: ProductImage[]; options?: ProductOption[]; variants?: VariantInput[];
   compareAtPriceCents?: number | null; sku?: string | null; trackInventory?: boolean; inventoryQuantity?: number; collectionIds?: string[];
+  weightGrams?: number | null;
 };
 export type Collection = {
   id: string; title: string; handle: string; description: string | null; imageUrl: string | null; published: boolean;
@@ -245,15 +247,36 @@ export const removePaymentMethod = (storeId: string, provider: PaymentProvider) 
 
 // ---- delivery ----
 export type DeliveryKind = "Courier" | "PickupPoint" | "Collection";
+/** BobGo: live courier prices for the shopper's address (priceCents is the fallback). Pargo: shoppers pick a point on Pargo's map. */
+export type DeliveryProvider = "None" | "BobGo" | "Pargo";
 export type DeliveryMethod = {
   id: string; kind: DeliveryKind; name: string; priceCents: number; freeOverCents: number | null;
-  estimate: string | null; collectionAddress: string | null; enabled: boolean;
+  estimate: string | null; collectionAddress: string | null; enabled: boolean; provider: DeliveryProvider;
 };
 export type SaveDeliveryMethod = Omit<DeliveryMethod, "id">;
 export const listDeliveryMethods = (storeId: string) => api<DeliveryMethod[]>("/api/delivery/methods", { storeId });
 export const addDeliveryMethod = (storeId: string, method: SaveDeliveryMethod) =>
   api<DeliveryMethod>("/api/delivery/methods", { method: "POST", storeId, json: method });
 export const removeDeliveryMethod = (storeId: string, id: string) => api<void>(`/api/delivery/methods/${id}`, { method: "DELETE", storeId });
+
+export type ShipFrom = { company: string | null; street: string; suburb: string | null; city: string; province: string; postalCode: string };
+export type ShippingSettings = {
+  bobGoConnected: boolean; bobGoKeyHint: string | null; bobGoSandbox: boolean; shipFrom: ShipFrom | null;
+  defaultWeightGrams: number; pargoMapToken: string | null;
+};
+/** An empty bobGoApiKey keeps the saved key. */
+export type SaveShippingSettings = {
+  bobGoApiKey?: string | null; disconnectBobGo?: boolean; bobGoSandbox: boolean; shipFrom: ShipFrom | null;
+  defaultWeightGrams: number; pargoMapToken: string | null;
+};
+export type CourierRate = { id: string; name: string; priceCents: number; estimate: string | null };
+export type QuoteAddress = { street: string; suburb: string | null; city: string; province: string; postalCode: string };
+export const getShippingSettings = (storeId: string) => api<ShippingSettings>("/api/delivery/settings", { storeId });
+export const saveShippingSettings = (storeId: string, settings: SaveShippingSettings) =>
+  api<ShippingSettings>("/api/delivery/settings", { method: "PUT", storeId, json: settings });
+export const testCourierQuote = (storeId: string, to: QuoteAddress) =>
+  api<{ rates: CourierRate[] }>("/api/delivery/settings/test-quote", { method: "POST", storeId, json: to });
+export const PROVINCES = ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"];
 
 // ---- team (store-scoped) ----
 export const listMembers = (storeId: string) => api<Member[]>("/api/team/members", { storeId });

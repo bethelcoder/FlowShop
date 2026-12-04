@@ -14,7 +14,10 @@ using Flowshop.Modules.Shipping.Application;
 using Flowshop.Modules.Shipping.Contracts;
 using Flowshop.Modules.Shipping.Domain;
 using Flowshop.Modules.Themes;
+using Flowshop.Modules.Shipping.Couriers;
 using Microsoft.AspNetCore.OutputCaching;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
 using static Flowshop.Storefront.Host.StorefrontKit;
 
 namespace Flowshop.Storefront.Host;
@@ -29,18 +32,19 @@ public sealed record PricedCart(CartDrop Drop, IReadOnlyList<(SellableVariant Va
 public sealed record CheckoutForm(
     string Email = "", string Phone = "", string FirstName = "", string LastName = "",
     string? DeliveryMethod = null, string Line1 = "", string Line2 = "", string Suburb = "", string City = "",
-    string Province = "", string PostalCode = "", string PickupDetails = "", string? PaymentMethod = null, string Note = "")
+    string Province = "", string PostalCode = "", string PickupDetails = "", string? PaymentMethod = null, string Note = "",
+    string Rate = "", string PickupCode = "")
 {
     public static CheckoutForm From(IFormCollection f)
     {
         string V(string key, int max) => (f[key].ToString() is var s && s.Length > max ? s[..max] : f[key].ToString()).Trim();
         return new CheckoutForm(V("email", 254), V("phone", 30), V("first_name", 100), V("last_name", 100),
             V("delivery", 40), V("line1", 120), V("line2", 120), V("suburb", 80), V("city", 80), V("province", 40),
-            V("postal_code", 10), V("pickup", 300), V("payment", 40), V("note", 1000));
+            V("postal_code", 10), V("pickup", 300), V("payment", 40), V("note", 1000), V("rate", 60), V("pickup_code", 30));
     }
 }
 
-public static class Checkout
+public static partial class Checkout
 {
     public static readonly string[] Provinces =
         ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"];
@@ -107,7 +111,8 @@ public static class Checkout
 
     // ------------------------------------------------------------------ checkout page
 
-    public sealed record Options(IReadOnlyList<DeliveryMethodDto> Delivery, IReadOnlyList<(PaymentProvider Provider, string Name, bool TestMode)> Payment);
+    public sealed record Options(IReadOnlyList<DeliveryMethodDto> Delivery, IReadOnlyList<(PaymentProvider Provider, string Name, bool TestMode)> Payment,
+        string? PargoMapUrl = null);
 
     public static async Task<Options> LoadOptionsAsync(HttpContext http)
     {
@@ -115,7 +120,15 @@ public static class Checkout
         var delivery = (await http.RequestServices.GetRequiredService<DeliveryMethodService>().ListAsync(ct)).Where(m => m.Enabled).ToList();
         var payment = (await http.RequestServices.GetRequiredService<PaymentMethodService>().ListAsync(ct))
             .Where(m => m.Enabled).Select(m => (m.Provider, ShopperName(m.Provider), m.TestMode)).ToList();
-        return new Options(delivery, payment);
+        // Pargo's map needs the store's token; without one, shoppers type the point instead.
+        string? pargoMap = null;
+        if (delivery.Any(m => m.Provider == DeliveryProvider.Pargo)
+            && (await http.RequestServices.GetRequiredService<ShippingSettingsService>().GetAsync(ct)).PargoMapToken is { } token)
+        {
+            var mapUrl = http.RequestServices.GetRequiredService<IOptions<ShippingOptions>>().Value.PargoMapUrl;
+            pargoMap = QueryHelpers.AddQueryString(mapUrl, "token", token);
+        }
+        return new Options(delivery, payment, pargoMap);
     }
 
     public static string ShopperName(PaymentProvider p) => p switch
@@ -130,7 +143,21 @@ public static class Checkout
     public static long ShippingFor(DeliveryMethodDto method, long subtotal) =>
         method.FreeOverCents is { } free && subtotal >= free ? 0 : method.PriceCents;
 
-    public static IResult Page(HttpContext http, PricedCart cart, Options options, CheckoutForm form, IReadOnlyList<string> errors, int status = 200)
+    /// <summary>A rate radio's value: the courier service and the price the shopper saw ("1731|8900").</summary>
+    private static string RateValue(CourierRateDto r) => $"{r.Id}|{r.PriceCents}";
+
+    private static (string Id, long? Price) ParseRate(string value)
+    {
+        var bar = value.LastIndexOf('|');
+        return bar < 0 ? (value, null) : (value[..bar], long.TryParse(value[(bar + 1)..], out var p) ? p : null);
+    }
+
+    /// <summary>The live price the shopper picked, else the first one offered.</summary>
+    private static CourierRateDto? Chosen(QuoteResult quote, string rate) =>
+        quote.Rates.FirstOrDefault(r => r.Id == ParseRate(rate).Id) ?? quote.Rates.FirstOrDefault();
+
+    public static IResult Page(HttpContext http, PricedCart cart, Options options, CheckoutForm form, IReadOnlyList<string> errors,
+        int status = 200, QuoteResult? quote = null)
     {
         var store = Store(http);
         var sb = new StringBuilder();
@@ -152,14 +179,34 @@ public static class Checkout
         sb.Append("<h2>Delivery</h2>");
         if (options.Delivery.Count == 0) sb.Append("<p class=\"notice\">This store hasn't set up delivery yet.</p>");
         var selectedDelivery = Guid.TryParse(form.DeliveryMethod, out var chosen) ? chosen.ToString("N") : options.Delivery.FirstOrDefault()?.Id.ToString("N");
+        CourierRateDto? chosenRate = null;
         foreach (var m in options.Delivery)
         {
             var id = m.Id.ToString("N");
             var price = ShippingFor(m, cart.SubtotalCents);
-            sb.Append($"<label class=\"choice\"><input type=\"radio\" name=\"delivery\" value=\"{id}\" data-kind=\"{m.Kind}\"{(id == selectedDelivery ? " checked" : "")}>")
-              .Append($"<span><strong>{E(m.Name)}</strong>{(m.Estimate is null ? "" : $" <span class=\"muted\">· {E(m.Estimate)}</span>")}")
+            var live = m.Provider == DeliveryProvider.BobGo;
+            var quoted = live && quote is not null && id == selectedDelivery;
+            var priceLabel = live
+                ? (quoted ? "" : "<span class=\"muted small\">Priced for your address</span>")
+                : price == 0 ? "Free" : Money(price);
+            sb.Append($"<label class=\"choice\"><input type=\"radio\" name=\"delivery\" value=\"{id}\" data-kind=\"{m.Kind}\" data-provider=\"{m.Provider}\"{(live ? "" : $" data-label=\"{E(price == 0 ? "Free" : Money(price))}\" data-total=\"{E(Money(cart.SubtotalCents + price))}\"")}{(id == selectedDelivery ? " checked" : "")}>")
+              .Append($"<span><strong>{E(m.Name)}</strong>{(m.Estimate is null || live ? "" : $" <span class=\"muted\">· {E(m.Estimate)}</span>")}")
               .Append(m.Kind == DeliveryKind.Collection && m.CollectionAddress is not null ? $"<br><span class=\"muted\">Collect from: {E(m.CollectionAddress)}</span>" : "")
-              .Append($"</span><span class=\"price\">{(price == 0 ? "Free" : Money(price))}</span></label>");
+              .Append(live && !quoted ? "<br><span class=\"muted small\">Enter your address below, then choose <em>Get delivery prices</em>.</span>" : "")
+              .Append($"</span><span class=\"price\">{priceLabel}</span></label>");
+
+            if (!quoted) continue;
+            sb.Append($"<div class=\"rates\" data-for=\"{id}\">");
+            if (quote!.Rates.Count == 0)
+                sb.Append($"<p class=\"notice\">{E(quote.Problem ?? "No courier delivers to this address.")} Check the address, or choose another delivery option.</p>");
+            chosenRate = Chosen(quote, form.Rate);
+            foreach (var r in quote.Rates)
+            {
+                sb.Append($"<label class=\"choice\"><input type=\"radio\" name=\"rate\" value=\"{E(RateValue(r))}\" data-label=\"{E(r.PriceCents == 0 ? "Free" : Money(r.PriceCents))}\" data-total=\"{E(Money(cart.SubtotalCents + r.PriceCents))}\"{(r == chosenRate ? " checked" : "")}>")
+                  .Append($"<span>{E(r.Name)}{(r.Estimate is null ? "" : $" <span class=\"muted\">· {E(r.Estimate)}</span>")}</span>")
+                  .Append($"<span class=\"price\">{(r.PriceCents == 0 ? "Free" : Money(r.PriceCents))}</span></label>");
+            }
+            sb.Append("</div>");
         }
 
         sb.Append("<fieldset id=\"address\"><legend>Delivery address</legend>");
@@ -170,11 +217,19 @@ public static class Checkout
         sb.Append("<div class=\"row\"><label>Province<select name=\"province\" autocomplete=\"address-level1\"><option value=\"\">Choose…</option>");
         foreach (var p in Provinces) sb.Append($"<option{(p == form.Province ? " selected" : "")}>{E(p)}</option>");
         sb.Append("</select></label>").Append(Input("postal_code", "Postal code", form.PostalCode, "text", "postal-code", inputMode: "numeric")).Append("</div>");
+        if (options.Delivery.Any(m => m.Provider == DeliveryProvider.BobGo))
+            sb.Append("<button type=\"submit\" name=\"action\" value=\"quote\" class=\"secondary\" id=\"quote\">Get delivery prices</button>");
         sb.Append("</fieldset>");
 
         sb.Append("<fieldset id=\"pickup\"><legend>Pickup point</legend>");
         sb.Append("<label>Which pickup point should we send it to?<textarea name=\"pickup\" rows=\"2\" placeholder=\"e.g. PAXI – PEP Sandton City, or Pargo point name and code\">")
-          .Append(E(form.PickupDetails)).Append("</textarea></label></fieldset>");
+          .Append(E(form.PickupDetails)).Append("</textarea></label>");
+        sb.Append($"<input type=\"hidden\" name=\"pickup_code\" id=\"pickup-code\" value=\"{E(form.PickupCode)}\">");
+        if (options.PargoMapUrl is { } map)
+            sb.Append($"<div id=\"pargo\" data-map=\"{E(map)}\"><button type=\"button\" class=\"secondary\" id=\"pargo-open\">Choose a Pargo point on the map</button></div>")
+              .Append("<dialog id=\"pargo-dialog\" aria-label=\"Choose a Pargo point\"><iframe title=\"Pargo points map\" allow=\"geolocation\"></iframe>")
+              .Append("<button type=\"button\" class=\"secondary\" id=\"pargo-close\">Close</button></dialog>");
+        sb.Append("</fieldset>");
 
         sb.Append("<h2>Payment</h2>");
         if (options.Payment.Count == 0) sb.Append("<p class=\"notice\">This store can't take payments yet.</p>");
@@ -192,9 +247,11 @@ public static class Checkout
         sb.Append("</form>");
 
         sb.Append(Summary(cart.Lines.Select(l => (Name(l.Variant), l.Variant.ImageUrl, l.Quantity, l.Variant.PriceCents * l.Quantity)).ToList(),
-            cart.SubtotalCents, null, cart.SubtotalCents, "Delivery is added once you choose a method."));
+            cart.SubtotalCents, chosenRate?.PriceCents, cart.SubtotalCents + (chosenRate?.PriceCents ?? 0),
+            chosenRate is null ? "Delivery is added once you choose a method." : null));
         sb.Append("</div>");
         sb.Append(DeliveryToggleScript);
+        if (options.PargoMapUrl is not null) sb.Append(PargoScript);
         sb.Append("</body></html>");
         return Html(http, sb.ToString(), status);
     }
@@ -204,7 +261,9 @@ public static class Checkout
     {
         var ct = http.RequestAborted;
         var store = Store(http);
-        var form = CheckoutForm.From(await http.Request.ReadFormAsync(ct));
+        var raw = await http.Request.ReadFormAsync(ct);
+        var form = CheckoutForm.From(raw);
+        var wantsQuote = raw["action"] == "quote"; // "Get delivery prices", not "Place order"
         var cart = await PriceAsync(http);
         var options = await LoadOptionsAsync(http);
         var errors = new List<string>();
@@ -222,18 +281,44 @@ public static class Checkout
         if (method is null) errors.Add("Choose a delivery method.");
         AddressDto? address = null;
         string? pickup = null;
+        var addressErrors = new List<string>();
         if (method?.Kind == DeliveryKind.Courier)
         {
-            if (form.Line1.Length == 0) errors.Add("Enter your street address.");
-            if (form.City.Length == 0) errors.Add("Enter your city or town.");
-            if (!Provinces.Contains(form.Province)) errors.Add("Choose your province.");
-            if (form.PostalCode.Length != 4 || !form.PostalCode.All(char.IsAsciiDigit)) errors.Add("Enter your 4-digit postal code.");
+            if (form.Line1.Length == 0) addressErrors.Add("Enter your street address.");
+            if (form.City.Length == 0) addressErrors.Add("Enter your city or town.");
+            if (!Provinces.Contains(form.Province)) addressErrors.Add("Choose your province.");
+            if (form.PostalCode.Length != 4 || !form.PostalCode.All(char.IsAsciiDigit)) addressErrors.Add("Enter your 4-digit postal code.");
             address = new AddressDto(form.Line1, Blank(form.Line2), Blank(form.Suburb), form.City, form.Province, form.PostalCode);
         }
         else if (method?.Kind == DeliveryKind.PickupPoint)
         {
-            if (form.PickupDetails.Length < 3) errors.Add("Tell us which pickup point to send your order to.");
-            pickup = form.PickupDetails;
+            if (form.PickupCode.Length > 0 && !PargoCode().IsMatch(form.PickupCode))
+                errors.Add("Choose your Pargo point again.");
+            else if (form.PickupDetails.Length < 3 && form.PickupCode.Length == 0)
+                errors.Add(method.Provider == DeliveryProvider.Pargo ? "Choose a Pargo point." : "Tell us which pickup point to send your order to.");
+            pickup = form.PickupCode.Length == 0 || form.PickupDetails.Contains(form.PickupCode, StringComparison.OrdinalIgnoreCase)
+                ? form.PickupDetails
+                : $"{(form.PickupDetails.Length > 0 ? form.PickupDetails + " " : "")}(Pargo point {form.PickupCode})";
+        }
+
+        // Live courier prices: shown when asked for, and checked again when the order is placed.
+        if (wantsQuote)
+        {
+            if (method?.Provider != DeliveryProvider.BobGo) return Page(http, cart, options, form, method is null ? ["Choose a delivery method."] : []);
+            if (addressErrors.Count > 0) return Page(http, cart, options, form, addressErrors, 422);
+            return Page(http, cart, options, form, [], quote: await QuoteAsync(http, method, address!, cart));
+        }
+        errors.AddRange(addressErrors);
+        QuoteResult? quote = null;
+        CourierRateDto? rate = null;
+        if (method?.Provider == DeliveryProvider.BobGo && addressErrors.Count == 0)
+        {
+            quote = await QuoteAsync(http, method, address!, cart);
+            var (rateId, shownPrice) = ParseRate(form.Rate);
+            rate = quote.Rates.FirstOrDefault(r => r.Id == rateId);
+            if (quote.Rates.Count == 0) errors.Add("No courier delivers to this address. Check it, or choose another delivery option.");
+            else if (rate is null) errors.Add(form.Rate.Length == 0 ? "Choose a delivery price." : "Delivery prices changed for your address. Please choose again.");
+            else if (rate.PriceCents != shownPrice) errors.Add($"Delivery now costs {(rate.PriceCents == 0 ? "nothing" : Money(rate.PriceCents))}. Check the total and place your order again.");
         }
         else if (method?.Kind == DeliveryKind.Collection)
         {
@@ -242,7 +327,7 @@ public static class Checkout
 
         var payment = options.Payment.FirstOrDefault(p => p.Provider.ToString() == form.PaymentMethod);
         if (payment.Provider == default) errors.Add("Choose how you'd like to pay.");
-        if (errors.Count > 0) return Page(http, cart, options, form, errors, 422);
+        if (errors.Count > 0) return Page(http, cart, options, form, errors, 422, quote);
 
         // Hold the stock first: two shoppers can't both buy the last one.
         var inventory = http.RequestServices.GetRequiredService<InventoryService>();
@@ -260,11 +345,13 @@ public static class Checkout
             var business = store.Business;
             order = await http.RequestServices.GetRequiredService<OrderService>().CreateAsync(new NewOrder(
                 form.Email, phone!, form.FirstName, form.LastName, Blank(form.Note),
-                Enum.Parse<DeliveryType>(method!.Kind.ToString()), method.Name, method.Estimate, address, pickup,
+                Enum.Parse<DeliveryType>(method!.Kind.ToString()),
+                rate is not null && quote is { Fallback: false } ? $"{method.Name}: {rate.Name}" : method.Name,
+                rate?.Estimate ?? method.Estimate, address, pickup,
                 cart.Lines.Select(l => new OrderLineDto(l.Variant.VariantId, l.Variant.ProductId, l.Variant.ProductTitle,
                     Blank(l.Variant.VariantTitle), l.Variant.Sku, l.Variant.ImageUrl, l.Variant.PriceCents, l.Quantity,
                     l.Variant.PriceCents * l.Quantity)).ToList(),
-                ShippingFor(method, cart.SubtotalCents),
+                rate?.PriceCents ?? ShippingFor(method, cart.SubtotalCents),
                 new SellerDto(store.Name, business?.LegalName, business?.VatNumber, business?.Address, business?.Email, business?.Phone),
                 payment.Provider.ToString(), payment.TestMode,
                 payment.Provider == PaymentProvider.BankTransfer ? BankTransferWindow : GatewayWindow), ct);
@@ -284,6 +371,15 @@ public static class Checkout
 
         return await StartPaymentAsync(http, order);
     }
+
+    private static Task<QuoteResult> QuoteAsync(HttpContext http, DeliveryMethodDto method, AddressDto address, PricedCart cart) =>
+        http.RequestServices.GetRequiredService<CourierQuoteService>().QuoteAsync(method,
+            new QuoteAddress(address.Line2 is null ? address.Line1 : $"{address.Line1}, {address.Line2}", address.Suburb, address.City, address.Province, address.PostalCode),
+            cart.Lines.Select(l => new QuoteItem(Name(l.Variant), l.Variant.PriceCents, l.Quantity, l.Variant.WeightGrams)).ToList(),
+            http.RequestAborted);
+
+    [System.Text.RegularExpressions.GeneratedRegex("^[A-Za-z0-9_-]{2,30}$")]
+    private static partial System.Text.RegularExpressions.Regex PargoCode();
 
     /// <summary>Sends the shopper to the payment provider (or to the order page for bank transfers).</summary>
     public static async Task<IResult> StartPaymentAsync(HttpContext http, OrderDto order)
@@ -377,7 +473,9 @@ public static class Checkout
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers["X-Robots-Tag"] = "noindex";
-        http.Response.Headers["Referrer-Policy"] = "no-referrer";
+        // same-origin, not no-referrer: order URLs (secret tokens) never leave the site, but our own form posts keep
+        // their Origin header. With no-referrer, browsers send "Origin: null" and the forgery check refuses checkout.
+        http.Response.Headers["Referrer-Policy"] = "same-origin";
         return Results.Content(html, "text/html; charset=utf-8", statusCode: status);
     }
 
@@ -401,8 +499,8 @@ public static class Checkout
             sb.Append($"<div class=\"line\">{img}<span>{E(l.Name)} <span class=\"muted\">× {l.Quantity}</span></span><span>{Money(l.Total)}</span></div>");
         }
         sb.Append($"<div class=\"tot\"><span>Subtotal</span><span>{Money(subtotal)}</span></div>");
-        if (shipping is { } s) sb.Append($"<div class=\"tot\"><span>Delivery</span><span>{(s == 0 ? "Free" : Money(s))}</span></div>");
-        sb.Append($"<div class=\"tot grand\"><span>Total</span><span>{Money(total)}</span></div>");
+        if (shipping is { } s) sb.Append($"<div class=\"tot\"><span>Delivery</span><span id=\"sum-ship\">{(s == 0 ? "Free" : Money(s))}</span></div>");
+        sb.Append($"<div class=\"tot grand\"><span>Total</span><span id=\"sum-total\">{Money(total)}</span></div>");
         if (note is not null) sb.Append($"<p class=\"muted small\">{E(note)}</p>");
         return sb.Append("</aside>").ToString();
     }
@@ -415,7 +513,7 @@ public static class Checkout
 
     private static string Head(string title) => $"""
         <!doctype html><html lang="en-ZA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>{E(title)}</title><style>{Css}</style></head><body>
+        <meta name="robots" content="noindex"><meta name="referrer" content="same-origin"><title>{E(title)}</title><style>{Css}</style></head><body>
         """;
 
     private const string Css = """
@@ -437,6 +535,9 @@ public static class Checkout
         .choice:has(input:checked){border-color:#1b1b1f;background:#f7f7f8}
         button{display:block;width:100%;padding:14px;font:600 16px system-ui,sans-serif;color:#fff;background:#1b1b1f;border:0;border-radius:8px;cursor:pointer;margin-top:16px}
         button:disabled{opacity:.4;cursor:not-allowed}
+        button.secondary{color:#1b1b1f;background:#fff;border:1px solid #1b1b1f;padding:10px;margin:4px 0 12px}
+        .rates{margin:-4px 0 12px 28px}
+        dialog{width:min(900px,96vw);height:min(640px,90vh);padding:12px;border:0;border-radius:12px}dialog iframe{width:100%;height:calc(100% - 64px);border:0}
         .muted{color:#5d5d66}.small{font-size:13px}
         .errors{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 16px;border-radius:8px}.errors ul{margin:4px 0 0;padding-left:20px}
         .notice{background:#fffbeb;border:1px solid #fde68a;padding:10px 14px;border-radius:8px}
@@ -453,8 +554,28 @@ public static class Checkout
         <script>
         (()=>{const a=document.getElementById('address'),p=document.getElementById('pickup');
         const u=()=>{const c=document.querySelector('input[name=delivery]:checked');const k=c?c.dataset.kind:'';
-        a.hidden=k!=='Courier';p.hidden=k!=='PickupPoint';};
-        document.querySelectorAll('input[name=delivery]').forEach(r=>r.addEventListener('change',u));u();})();
+        const v=c?c.dataset.provider:'',q=document.getElementById('quote'),g=document.getElementById('pargo');
+        a.hidden=k!=='Courier';p.hidden=k!=='PickupPoint';if(q)q.hidden=v!=='BobGo';if(g)g.hidden=v!=='Pargo';
+        document.querySelectorAll('.rates').forEach(r=>r.hidden=!c||r.dataset.for!==c.value);
+        const sh=document.getElementById('sum-ship'),t=document.getElementById('sum-total');if(!c||!sh||!t)return;
+        const s=v==='BobGo'?document.querySelector('.rates[data-for="'+c.value+'"] input[name=rate]:checked'):c;
+        if(s&&s.dataset.label){sh.textContent=s.dataset.label;t.textContent=s.dataset.total;}};
+        document.querySelectorAll('input[name=delivery]').forEach(r=>r.addEventListener('change',u));u();
+        document.querySelectorAll('input[name=rate]').forEach(r=>r.addEventListener('change',u));})();
+        </script>
+        """;
+
+    // Pargo's map (in a dialog) posts the chosen point to this page; only messages from the map are accepted.
+    private const string PargoScript = """
+        <script>
+        (()=>{const box=document.getElementById('pargo'),d=document.getElementById('pargo-dialog'),f=d.querySelector('iframe');
+        const origin=new URL(box.dataset.map).origin,code=document.getElementById('pickup-code'),text=document.querySelector('textarea[name=pickup]');
+        document.getElementById('pargo-open').addEventListener('click',()=>{if(!f.src)f.src=box.dataset.map;d.showModal();});
+        document.getElementById('pargo-close').addEventListener('click',()=>d.close());
+        window.addEventListener('message',e=>{if(e.origin!==origin||!e.data||typeof e.data!=='object')return;
+        const p=e.data.pargoPointCode;if(typeof p!=='string'||!/^[A-Za-z0-9_-]{2,30}$/.test(p))return;
+        const name=typeof e.data.storeName==='string'?e.data.storeName:'',addr=typeof e.data.addressSms==='string'?e.data.addressSms:'';
+        code.value=p;text.value=[name,addr].filter(Boolean).join(', ').slice(0,260)+' ('+p+')';d.close();});})();
         </script>
         """;
 

@@ -18,7 +18,9 @@ public sealed record ImportedProduct(
     List<ProductImageDto> Images,
     List<string> Collections,
     string? SeoTitle,
-    string? SeoDescription);
+    string? SeoDescription,
+    /// <summary>Shipping weight of one unit (the heaviest variant's, so quotes never come out too low).</summary>
+    int? WeightGrams = null);
 
 /// <summary>Something the merchant should know about a row: skipped, or changed to fit.</summary>
 public sealed record ImportIssue(int Row, string Product, string Message);
@@ -77,6 +79,7 @@ public static partial class ProductCsv
             var optionNames = new[] { "Option1 Name", "Option2 Name", "Option3 Name" }.Select(c => t.Get(first, c)).ToList();
             var images = new List<(int Position, ProductImageDto Image)>();
             var variants = new List<VariantInput>();
+            var weights = new List<int?>();
 
             foreach (var (row, _) in rows)
             {
@@ -88,6 +91,7 @@ public static partial class ProductCsv
                 if (t.Get(row, "Variant Image") is { } variantImage) images.Add((int.MaxValue, new ProductImageDto(variantImage, null)));
 
                 if (t.Get(row, "Option1 Value", "Variant Price", "Variant SKU") is null) continue; // a photo-only row
+                weights.Add(Grams(t.Get(row, "Variant Grams"), 1));
                 var price = Cents(t.Get(row, "Variant Price"));
                 if (price is null) warnings.Add(new(number, title, "A variant has no price; it was set to R0. Check it before publishing."));
                 var quantity = int.TryParse(t.Get(row, "Variant Inventory Qty", "Inventory Qty", "Inventory quantity"), out var q) ? Math.Max(0, q) : (int?)null;
@@ -133,7 +137,7 @@ public static partial class ProductCsv
             products.Add(new ImportedProduct(number, title, group.Key, HtmlToText(t.Get(first, "Body (HTML)", "Body HTML")), status,
                 options, variants, Photos(images.OrderBy(x => x.Position).Select(x => x.Image), title, number, warnings),
                 t.Get(first, "Type") is { } type ? [type] : [],
-                Fit(t.Get(first, "SEO Title"), 70), Fit(t.Get(first, "SEO Description"), 320)));
+                Fit(t.Get(first, "SEO Title"), 70), Fit(t.Get(first, "SEO Description"), 320), weights.Max()));
         }
         return new ParsedCatalog(Shopify, products, warnings);
     }
@@ -170,6 +174,7 @@ public static partial class ProductCsv
             var images = Split(t.Get(row, "Images")).Select(url => new ProductImageDto(url, null)).ToList();
             var options = new List<ProductOptionDto>();
             var variants = new List<VariantInput>();
+            var weights = new List<int?>();
 
             if (type.Contains("variable"))
             {
@@ -202,6 +207,7 @@ public static partial class ProductCsv
                         continue;
                     }
                     variants.Add(WooVariant(t, child, values));
+                    weights.Add(Grams(t.Get(child, "Weight (kg)"), 1000));
                     images.AddRange(Split(t.Get(child, "Images")).Select(url => new ProductImageDto(url, null)));
                 }
                 for (var i = 0; i < names.Count; i++)
@@ -232,7 +238,8 @@ public static partial class ProductCsv
             products.Add(new ImportedProduct(number, title, null,
                 HtmlToText(t.Get(row, "Description")) ?? HtmlToText(t.Get(row, "Short description")),
                 t.Get(row, "Published") == "1" ? ProductStatus.Active : ProductStatus.Draft,
-                options, variants, Photos(images, title, number, warnings), collections, null, null));
+                options, variants, Photos(images, title, number, warnings), collections, null, null,
+                weights.Max() ?? Grams(t.Get(row, "Weight (kg)"), 1000)));
         }
         return new ParsedCatalog(WooCommerce, products, warnings);
     }
@@ -250,6 +257,14 @@ public static partial class ProductCsv
     }
 
     // ---------------- shared ----------------
+
+    /// <summary>A weight in the file's unit (grams: 1, kilograms: 1000) as whole grams; null when missing or not sensible.</summary>
+    public static int? Grams(string? value, int gramsPerUnit)
+    {
+        if (!decimal.TryParse(value?.Trim().Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var amount)) return null;
+        var grams = Math.Round(amount * gramsPerUnit, MidpointRounding.AwayFromZero);
+        return grams is > 0 and <= ProductService.MaxWeightGrams ? (int)grams : null;
+    }
 
     private static List<ProductImageDto> Photos(IEnumerable<ProductImageDto> images, string title, int row, List<ImportIssue> warnings)
     {

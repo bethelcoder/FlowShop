@@ -69,6 +69,10 @@ builder.Services.AddRateLimiter(o =>
             ? RateLimitPartition.GetFixedWindowLimiter("auth:" + ip, _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })
             : RateLimitPartition.GetFixedWindowLimiter("api:" + ip, _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) });
     });
+    // Test quotes call the courier's API: keep them few.
+    o.AddPolicy(ShippingModule.QuoteRateLimit, http => !rateLimits ? RateLimitPartition.GetNoLimiter("off")
+        : RateLimitPartition.GetFixedWindowLimiter("quote:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // The dashboard (Next.js) calls this API with the auth cookie, so CORS must allow credentials

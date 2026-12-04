@@ -35,7 +35,7 @@ public sealed class DeliveryMethodService(ShippingDbContext db, TimeProvider clo
         }
 
         method.Update(request.Kind, request.Name.Trim(), request.PriceCents, request.FreeOverCents,
-            Clean(request.Estimate), Clean(request.CollectionAddress), request.Enabled);
+            Clean(request.Estimate), Clean(request.CollectionAddress), request.Enabled, request.Provider);
         await db.SaveChangesAsync(ct);
         return (ToDto(method), []);
     }
@@ -54,11 +54,14 @@ public sealed class DeliveryMethodService(ShippingDbContext db, TimeProvider clo
         if (r.Kind == DeliveryKind.Collection && string.IsNullOrWhiteSpace(r.CollectionAddress))
             errors.Add("Add the address shoppers collect from.");
         if (r.CollectionAddress?.Trim().Length > 300) errors.Add("Keep the address under 300 characters.");
+        if (!Enum.IsDefined(r.Provider)) errors.Add("Unknown delivery provider.");
+        else if (r.Provider == DeliveryProvider.BobGo && r.Kind != DeliveryKind.Courier) errors.Add("Live Bob Go prices are for courier delivery.");
+        else if (r.Provider == DeliveryProvider.Pargo && r.Kind != DeliveryKind.PickupPoint) errors.Add("Pargo is a pickup point option.");
         return errors;
     }
 
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static DeliveryMethodDto ToDto(DeliveryMethod m) =>
-        new(m.Id, m.Kind, m.Name, m.PriceCents, m.FreeOverCents, m.Estimate, m.CollectionAddress, m.Enabled);
+        new(m.Id, m.Kind, m.Name, m.PriceCents, m.FreeOverCents, m.Estimate, m.CollectionAddress, m.Enabled, m.Provider);
 }

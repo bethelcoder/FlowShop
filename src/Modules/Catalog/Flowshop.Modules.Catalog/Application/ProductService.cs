@@ -24,6 +24,7 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
     public const int MaxImages = 10;
     public const int MaxVariants = 100;
     public const long MaxPriceCents = 100_000_000; // R1 million
+    public const int MaxWeightGrams = 1_000_000; // 1,000 kg
 
     // ---------------- merchant: write ----------------
 
@@ -44,6 +45,7 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
 
         product.Update(request.Title, Clean(request.Description), request.Status ?? ProductStatus.Active,
             Clean(request.SeoTitle), Clean(request.SeoDescription), input.Images, input.Options, DateTimeOffset.UtcNow);
+        product.UseWeight(request.WeightGrams);
         db.Products.Add(product);
         SyncVariants(product, input.Variants);
 
@@ -94,6 +96,7 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
 
         product.Update(request.Title, Clean(request.Description), request.Status ?? product.Status,
             Clean(request.SeoTitle), Clean(request.SeoDescription), input.Images, input.Options, DateTimeOffset.UtcNow);
+        product.UseWeight(request.WeightGrams);
         SyncVariants(product, input.Variants);
 
         if (request.CollectionIds is not null)
@@ -182,10 +185,10 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
         var rows = await (from v in db.Variants.AsNoTracking()
                           join p in db.Products.AsNoTracking() on v.ProductId equals p.Id
                           where ids.Contains(v.Id) && p.Status == ProductStatus.Active
-                          select new { v, p.Title, p.Handle, p.ImageUrl })
+                          select new { v, p.Title, p.Handle, p.ImageUrl, p.WeightGrams })
             .ToListAsync(ct);
         return rows.Select(r => new SellableVariant(r.v.Id, r.v.ProductId, r.Title, r.Handle, r.v.Title, r.ImageUrl,
-            r.v.PriceCents, r.v.Sku, r.v.TrackInventory, r.v.InventoryQuantity)).ToList();
+            r.v.PriceCents, r.v.Sku, r.v.TrackInventory, r.v.InventoryQuantity, r.WeightGrams)).ToList();
     }
 
     public async Task<IReadOnlyList<SitemapEntry>> SitemapAsync(CancellationToken ct = default)
@@ -220,6 +223,7 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
         if (r.SeoTitle?.Trim().Length > 70) errors.Add("Keep the search engine title under 70 characters.");
         if (r.SeoDescription?.Trim().Length > 320) errors.Add("Keep the search engine description under 320 characters.");
         if (r.Status is { } st && !Enum.IsDefined(st)) errors.Add("Unknown product status.");
+        if (r.WeightGrams is <= 0 or > MaxWeightGrams) errors.Add("Weight must be more than 0 kg and at most 1,000 kg.");
 
         // Images: the full list, or the single image of the simple form.
         var images = (r.Images ?? (string.IsNullOrWhiteSpace(r.ImageUrl) ? [] : [new ProductImageDto(r.ImageUrl, null)]))
@@ -339,5 +343,5 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
         p.Options.Select(o => new ProductOptionDto(o.Name, o.Values.ToList())).ToList(),
         p.Variants.OrderBy(v => v.Position).Select(v => new VariantDto(v.Id, v.Title, v.Option1, v.Option2, v.Option3,
             v.PriceCents, v.CompareAtPriceCents, v.Sku, v.TrackInventory, v.InventoryQuantity, v.Available)).ToList(),
-        collectionIds, p.UpdatedAt);
+        collectionIds, p.UpdatedAt, p.WeightGrams);
 }

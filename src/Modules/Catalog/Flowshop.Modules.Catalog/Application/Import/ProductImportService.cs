@@ -34,7 +34,7 @@ public sealed class ProductImportService(CatalogDbContext db, ProductService pro
         {
             var handle = UniqueHandle(item.Handle ?? item.Title, takenInFile, existingHandles, fromFile: item.Handle is not null);
             var request = new CreateProductRequest(item.Title, item.Variants[0].PriceCents, item.Description, null, handle, item.Status,
-                item.SeoTitle, item.SeoDescription, Images: [], Options: item.Options, Variants: item.Variants);
+                item.SeoTitle, item.SeoDescription, Images: [], Options: item.Options, Variants: item.Variants, WeightGrams: item.WeightGrams);
 
             var outcome = ImportOutcome.Create;
             string? problem = null;

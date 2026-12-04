@@ -158,4 +158,31 @@ public class ProductCsvTests
     [InlineData("64:ff9b::a9fe:a9fe", false)] // NAT64 of 169.254.169.254
     public void Only_public_addresses_may_be_fetched(string address, bool allowed) =>
         Assert.Equal(allowed, PublicOnlyHttp.IsPublic(IPAddress.Parse(address)));
+
+    [Theory]
+    [InlineData("450", 1, 450)]
+    [InlineData("0,75", 1000, 750)]
+    [InlineData("1.2", 1000, 1200)]
+    [InlineData("0", 1, null)]
+    [InlineData("", 1000, null)]
+    [InlineData("heavy", 1000, null)]
+    [InlineData("5000", 1000, null)] // 5 tonnes: not a parcel
+    public void Reads_weights(string text, int gramsPerUnit, int? grams) => Assert.Equal(grams, ProductCsv.Grams(text, gramsPerUnit));
+
+    [Fact]
+    public void Imports_the_heaviest_variant_weight()
+    {
+        const string shopify = """
+            Handle,Title,Option1 Name,Option1 Value,Variant Price,Variant Grams
+            mug,Clay Mug,Size,Small,120.00,350
+            mug,,,Large,150.00,520
+            """;
+        Assert.Equal(520, Assert.Single(ProductCsv.Read(Encoding.UTF8.GetBytes(shopify)).Products).WeightGrams);
+
+        const string woo = """
+            ID,Type,SKU,Name,Published,Regular price,Weight (kg)
+            1,simple,M-1,Clay Mug,1,120,"0,35"
+            """;
+        Assert.Equal(350, Assert.Single(ProductCsv.Read(Encoding.UTF8.GetBytes(woo)).Products).WeightGrams);
+    }
 }

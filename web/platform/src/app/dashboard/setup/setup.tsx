@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 import { ImagePicker } from "@/components/image-picker";
@@ -7,7 +8,7 @@ import {
   ApiError, addDeliveryMethod, createProduct, formatRand, getSetup, getStoreTheme, goLive, listDeliveryMethods,
   listPaymentMethods, listProviders, listThemes, parseRand, removeDeliveryMethod, removePaymentMethod,
   saveStoreTheme, savePaymentMethod,
-  type DeliveryKind, type DeliveryMethod, type PaymentMethod, type ProviderDefinition, type SaveDeliveryMethod,
+  type DeliveryKind, type DeliveryMethod, type DeliveryProvider, type PaymentMethod, type ProviderDefinition, type SaveDeliveryMethod,
   type SetupStatus, type StoreTheme, type Theme,
 } from "@/lib/api";
 import { canManageTeam, useSession } from "../session";
@@ -392,17 +393,25 @@ function ProviderForm({ storeId, provider, method, onSaved }: {
 
 // ---------------------------------------------------------------- 4. Delivery
 const PRESETS: { label: string; method: SaveDeliveryMethod }[] = [
-  { label: "Door-to-door courier · R99", method: { kind: "Courier", name: "Courier to your door", priceCents: 9900, freeOverCents: null, estimate: "2–4 working days", collectionAddress: null, enabled: true } },
-  { label: "Pickup point or locker · R65", method: { kind: "PickupPoint", name: "Pargo / PUDO pickup point", priceCents: 6500, freeOverCents: null, estimate: "3–5 working days", collectionAddress: null, enabled: true } },
+  { label: "Door-to-door courier · R99", method: { kind: "Courier", name: "Courier to your door", priceCents: 9900, freeOverCents: null, estimate: "2–4 working days", collectionAddress: null, enabled: true, provider: "None" } },
+  { label: "Pickup point or locker · R65", method: { kind: "PickupPoint", name: "Pargo / PUDO pickup point", priceCents: 6500, freeOverCents: null, estimate: "3–5 working days", collectionAddress: null, enabled: true, provider: "None" } },
+  { label: "Live courier prices (Bob Go)", method: { kind: "Courier", name: "Courier to your door", priceCents: 9900, freeOverCents: null, estimate: null, collectionAddress: null, enabled: true, provider: "BobGo" } },
+  { label: "Pargo point, chosen on a map · R65", method: { kind: "PickupPoint", name: "Pargo pickup point", priceCents: 6500, freeOverCents: null, estimate: "3–5 working days", collectionAddress: null, enabled: true, provider: "Pargo" } },
 ];
 const KIND_LABEL: Record<DeliveryKind, string> = { Courier: "Courier", PickupPoint: "Pickup point / locker", Collection: "Collect from me" };
+const PROVIDERS: Record<DeliveryKind, { value: DeliveryProvider; label: string }[]> = {
+  Courier: [{ value: "None", label: "My flat price" }, { value: "BobGo", label: "Live prices from Bob Go" }],
+  PickupPoint: [{ value: "None", label: "Shoppers type the pickup point" }, { value: "Pargo", label: "Shoppers pick a Pargo point on a map" }],
+  Collection: [{ value: "None", label: "My flat price" }],
+};
 
 function DeliveryStep({ storeId, canEdit, onChanged, onContinue }: {
   storeId: string; canEdit: boolean; onChanged: () => Promise<unknown>; onContinue: () => void;
 }) {
   const [methods, setMethods] = useState<DeliveryMethod[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState({ kind: "Collection" as DeliveryKind, name: "", price: "0", freeOver: "", estimate: "", address: "" });
+  const blankForm = { kind: "Collection" as DeliveryKind, provider: "None" as DeliveryProvider, name: "", price: "0", freeOver: "", estimate: "", address: "" };
+  const [form, setForm] = useState(blankForm);
 
   useEffect(() => {
     let cancelled = false;
@@ -430,9 +439,9 @@ function DeliveryStep({ storeId, canEdit, onChanged, onContinue }: {
     if (priceCents === null || (form.freeOver.trim() && freeOverCents === null)) { setError("Enter amounts in rand, e.g. 99.00"); return; }
     const ok = await add({
       kind: form.kind, name: form.name || KIND_LABEL[form.kind], priceCents, freeOverCents,
-      estimate: form.estimate || null, collectionAddress: form.kind === "Collection" ? form.address : null, enabled: true,
+      estimate: form.estimate || null, collectionAddress: form.kind === "Collection" ? form.address : null, enabled: true, provider: form.provider,
     });
-    if (ok) setForm({ kind: "Collection", name: "", price: "0", freeOver: "", estimate: "", address: "" });
+    if (ok) setForm(blankForm);
   }
 
   async function onRemove(id: string) {
@@ -445,7 +454,10 @@ function DeliveryStep({ storeId, canEdit, onChanged, onContinue }: {
 
   return (
     <Card title="Set up delivery">
-      <p className="mb-4 text-sm text-neutral-600">Flat rates for now. Live courier quotes (Bob Go, The Courier Guy, Pargo) are coming.</p>
+      <p className="mb-4 text-sm text-neutral-600">
+        Use your own flat prices, or show live courier prices from your Bob Go account and let shoppers pick a Pargo point on a map.
+        Connect Bob Go and Pargo under <Link className="text-emerald-700 underline" href="/dashboard/settings">Settings → Couriers</Link>.
+      </p>
 
       {methods === null ? <p className="text-neutral-500">Loading…</p> : methods.length > 0 && (
         <ul className="mb-6 divide-y divide-neutral-200 rounded-xl border border-neutral-200">
@@ -454,7 +466,9 @@ function DeliveryStep({ storeId, canEdit, onChanged, onContinue }: {
               <div>
                 <p className="font-medium">{m.name} <span className="text-sm font-normal text-neutral-500">· {KIND_LABEL[m.kind]}</span></p>
                 <p className="text-sm text-neutral-600">
-                  {m.priceCents === 0 ? "Free" : formatRand(m.priceCents)}
+                  {m.provider === "BobGo" ? `Live Bob Go prices (${m.priceCents === 0 ? "free" : formatRand(m.priceCents)} if Bob Go can't be reached)`
+                    : m.priceCents === 0 ? "Free" : formatRand(m.priceCents)}
+                  {m.provider === "Pargo" ? " · Pargo map" : ""}
                   {m.freeOverCents ? ` · free over ${formatRand(m.freeOverCents)}` : ""}
                   {m.estimate ? ` · ${m.estimate}` : ""}
                   {m.collectionAddress ? ` · ${m.collectionAddress}` : ""}
@@ -476,12 +490,19 @@ function DeliveryStep({ storeId, canEdit, onChanged, onContinue }: {
           <form onSubmit={onCustom} className="grid gap-4 rounded-xl bg-neutral-50 p-4 sm:grid-cols-2">
             <p className="text-sm font-medium sm:col-span-2">Or add your own</p>
             <Field label="Type">
-              <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as DeliveryKind })} className="rounded-lg border border-neutral-300 px-3 py-2">
+              <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value as DeliveryKind, provider: "None" })} className="rounded-lg border border-neutral-300 px-3 py-2">
                 {(Object.keys(KIND_LABEL) as DeliveryKind[]).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
               </select>
             </Field>
+            {PROVIDERS[form.kind].length > 1 && (
+              <Field label="Pricing / pickup">
+                <select value={form.provider} onChange={(e) => setForm({ ...form, provider: e.target.value as DeliveryProvider })} className="rounded-lg border border-neutral-300 px-3 py-2">
+                  {PROVIDERS[form.kind].map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
+                </select>
+              </Field>
+            )}
             <Field label="Name shoppers see"><Input maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={KIND_LABEL[form.kind]} /></Field>
-            <Field label="Price (R)"><Input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
+            <Field label={form.provider === "BobGo" ? "Fallback price (R) if Bob Go can't be reached" : "Price (R)"}><Input inputMode="decimal" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} /></Field>
             <Field label="Free over (R, optional)"><Input inputMode="decimal" value={form.freeOver} onChange={(e) => setForm({ ...form, freeOver: e.target.value })} placeholder="750.00" /></Field>
             <Field label="Delivery time (optional)"><Input maxLength={60} value={form.estimate} onChange={(e) => setForm({ ...form, estimate: e.target.value })} placeholder="1–2 working days" /></Field>
             {form.kind === "Collection" && (

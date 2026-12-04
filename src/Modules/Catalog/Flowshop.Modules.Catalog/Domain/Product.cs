@@ -61,6 +61,9 @@ public sealed class Product : ITenantOwned
     public string? SeoTitle { get; private set; }
     public string? SeoDescription { get; private set; }
 
+    /// <summary>Shipping weight of one unit, for courier quotes. Null when the merchant hasn't said.</summary>
+    public int? WeightGrams { get; private set; }
+
     public List<ProductImage> Images { get; private set; } = [];
     public List<ProductOption> Options { get; private set; } = [];
     public List<ProductVariant> Variants { get; private set; } = [];
@@ -83,6 +86,8 @@ public sealed class Product : ITenantOwned
         ImageUrl = images.FirstOrDefault()?.Url;
         UpdatedAt = now;
     }
+
+    public void UseWeight(int? grams) => WeightGrams = grams;
 
     /// <summary>Adds photos after the fact (an import copying them in the background). Keeps the limit.</summary>
     public void AddImages(IEnumerable<ProductImage> images, int max, DateTimeOffset now)

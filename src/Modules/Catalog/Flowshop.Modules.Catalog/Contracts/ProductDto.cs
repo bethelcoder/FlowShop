@@ -35,7 +35,8 @@ public sealed record ProductDto(
     IReadOnlyList<ProductOptionDto> Options,
     IReadOnlyList<VariantDto> Variants,
     IReadOnlyList<Guid> CollectionIds,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    int? WeightGrams = null)
 {
     public bool Available => Variants.Any(v => v.Available);
 }
@@ -86,7 +87,9 @@ public sealed record CreateProductRequest(
     string? Sku = null,
     bool TrackInventory = false,
     int InventoryQuantity = 0,
-    List<Guid>? CollectionIds = null);
+    List<Guid>? CollectionIds = null,
+    /// <summary>Shipping weight of one unit in grams (used for courier quotes).</summary>
+    int? WeightGrams = null);
 
 public sealed record CollectionDto(
     Guid Id,
@@ -121,7 +124,8 @@ public sealed record SellableVariant(
     long PriceCents,
     string? Sku,
     bool TrackInventory,
-    int InventoryQuantity)
+    int InventoryQuantity,
+    int? WeightGrams = null)
 {
     public bool Available => !TrackInventory || InventoryQuantity > 0;
 }
