@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, getMe, logout, myStores, storeUrl, type Me, type MyStore } from "@/lib/api";
+import { ApiError, getMe, logout, myStores, resendConfirmation, storeUrl, type Me, type MyStore } from "@/lib/api";
 import { SessionContext } from "./session";
 
 const ACTIVE_STORE_KEY = "flowshop.activeStore";
@@ -90,7 +90,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         )}
 
-        {!me.twoFactorEnabled && pathname !== "/dashboard/security" && (
+        {!me.emailConfirmed && <ConfirmEmailBanner email={me.email} />}
+
+        {me.emailConfirmed && !me.twoFactorEnabled && pathname !== "/dashboard/security" && (
           <div className="bg-amber-50 px-6 py-2 text-center text-sm text-amber-900">
             Protect your store: <Link href="/dashboard/security" className="underline">turn on two-step sign-in</Link>.
           </div>
@@ -103,5 +105,31 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         </main>
       </div>
     </SessionContext.Provider>
+  );
+}
+
+/** Unconfirmed merchants can still work; this asks once per page view until they confirm. */
+function ConfirmEmailBanner({ email }: { email: string }) {
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  async function resend() {
+    setState("sending");
+    try {
+      await resendConfirmation(email);
+      setState("sent");
+    } catch {
+      setState("failed");
+    }
+  }
+  return (
+    <div className="bg-amber-50 px-6 py-2 text-center text-sm text-amber-900">
+      {state === "sent" ? <>Sent. Check {email} (and your spam folder) for the link.</> : (
+        <>
+          Please confirm {email} so you can recover your account if you forget your password.{" "}
+          <button className="font-medium underline" disabled={state === "sending"} onClick={resend}>
+            {state === "sending" ? "Sending…" : state === "failed" ? "Couldn't send. Try again" : "Send the link again"}
+          </button>
+        </>
+      )}
+    </div>
   );
 }

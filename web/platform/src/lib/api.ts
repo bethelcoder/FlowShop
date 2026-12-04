@@ -82,6 +82,16 @@ export const register = (email: string, password: string) => api<void>("/api/aut
 export const login = (email: string, password: string, code?: { twoFactorCode?: string; twoFactorRecoveryCode?: string }) =>
   api<void>("/api/auth/login?useCookies=true", { method: "POST", json: { email, password, ...code } });
 
+// ---- passwords and email ----
+export const forgotPassword = (email: string) => api<void>("/api/auth/password/forgot", { method: "POST", json: { email } });
+export const resetPassword = (userId: string, code: string, newPassword: string) =>
+  api<void>("/api/auth/password/reset", { method: "POST", json: { userId, code, newPassword } });
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  api<void>("/api/auth/password/change", { method: "POST", json: { currentPassword, newPassword } });
+/** Passes the link's query (userId, code, changedEmail) straight to Identity. */
+export const confirmEmail = (query: string) => api<void>(`/api/auth/confirmEmail?${query}`);
+export const resendConfirmation = (email: string) => api<void>("/api/auth/resendConfirmationEmail", { method: "POST", json: { email } });
+
 export const logout = () => api<void>("/api/auth/logout", { method: "POST" });
 export const getMe = () => api<Me>("/api/me");
 

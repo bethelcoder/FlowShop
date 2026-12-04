@@ -4,8 +4,8 @@
     {
       "name": "dashboard",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "web/platform", "run", "dev"],
-      "port": 3000
+      "runtimeArgs": ["--prefix", "web/platform", "run", "dev", "--", "-p", "3001"],
+      "port": 3001
     }
   ]
 }
