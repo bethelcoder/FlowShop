@@ -9,6 +9,7 @@ using Flowshop.Modules.Identity;
 using Flowshop.Modules.Identity.Authorization;
 using Flowshop.Modules.Identity.Persistence;
 using Flowshop.Modules.Notifications;
+using Flowshop.Modules.Orders;
 using Flowshop.Modules.Payments;
 using Flowshop.Modules.Shipping;
 using Flowshop.Modules.Tenancy;
@@ -34,6 +35,7 @@ builder.Services.AddThemesModule(builder.Configuration);
 builder.Services.AddPaymentsModule(builder.Configuration);
 builder.Services.AddShippingModule(builder.Configuration);
 builder.Services.AddNotificationsModule(builder.Configuration);
+builder.Services.AddOrdersModule(builder.Configuration);
 
 builder.Services.PostConfigure<ThemeOptions>(o =>
     o.ThemesRoot = Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, o.ThemesRoot)));
@@ -47,6 +49,7 @@ builder.Services.Configure<CatalogOptions>(o => o.ImageUrlPrefix = builder.Confi
 builder.Services.AddMessageHandler<StoreWentLive, StoreWentLiveHandler>();
 builder.Services.AddOutboxProcessor<FlowshopIdentityDbContext>();
 builder.Services.AddOutboxProcessor<TenancyDbContext>();
+builder.Services.AddOrderWorkflow();
 
 // ---- Abuse protection: per client IP. Sign-in endpoints are much stricter.
 // (Per instance; move to a Redis-backed limiter if you run many instances and need exact global limits.)
@@ -98,6 +101,17 @@ app.MapOnboardingEndpoints();
 app.MapSetupEndpoints();
 app.MapPaymentsEndpoints(StorePolicies.Member, StorePolicies.Admin);
 app.MapShippingEndpoints(StorePolicies.Member, StorePolicies.Admin);
+app.MapOrdersEndpoints(StorePolicies.Member, StorePolicies.Admin, OrderWorkflow.ReleaseStockAsync)
+    .AddEndpointFilter(async (context, next) =>
+    {
+        // Cancelling puts stock back: product pages may need to say "in stock" again.
+        var result = await next(context);
+        var http = context.HttpContext;
+        if (HttpMethods.IsPost(http.Request.Method) && http.User.CurrentStoreId() is { } storeId)
+            await http.RequestServices.GetRequiredService<IOutputCacheStore>().EvictByTagAsync(StorefrontPages.Tag(storeId), http.RequestAborted);
+        return result;
+    });
+app.MapOrderWorkflowEndpoints();
 app.MapCatalogEndpoints()
     .RequireAuthorization(StorePolicies.Member)
     .AddEndpointFilter(async (context, next) =>

@@ -4,6 +4,7 @@ using Flowshop.BuildingBlocks.Tenancy;
 using Flowshop.Modules.Catalog.Application;
 using Flowshop.Modules.Catalog.Persistence;
 using Flowshop.Modules.Identity.Persistence;
+using Flowshop.Modules.Orders.Persistence;
 using Flowshop.Modules.Payments.Persistence;
 using Flowshop.Modules.Shipping.Persistence;
 using Flowshop.Modules.Tenancy.Application;
@@ -38,6 +39,7 @@ public static class DatabaseMigrator
             sp.GetRequiredService<CatalogDbContext>(),
             sp.GetRequiredService<PaymentsDbContext>(),
             sp.GetRequiredService<ShippingDbContext>(),
+            sp.GetRequiredService<OrdersDbContext>(),
         ];
         foreach (var db in contexts)
         {

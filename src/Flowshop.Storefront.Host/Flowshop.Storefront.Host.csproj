@@ -5,6 +5,9 @@
     <ProjectReference Include="..\Modules\Catalog\Flowshop.Modules.Catalog\Flowshop.Modules.Catalog.csproj" />
     <ProjectReference Include="..\Modules\Themes\Flowshop.Modules.Themes\Flowshop.Modules.Themes.csproj" />
     <ProjectReference Include="..\BuildingBlocks\Flowshop.ServiceDefaults\Flowshop.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Modules\Orders\Flowshop.Modules.Orders\Flowshop.Modules.Orders.csproj" />
+    <ProjectReference Include="..\Modules\Payments\Flowshop.Modules.Payments\Flowshop.Modules.Payments.csproj" />
+    <ProjectReference Include="..\Modules\Shipping\Flowshop.Modules.Shipping\Flowshop.Modules.Shipping.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

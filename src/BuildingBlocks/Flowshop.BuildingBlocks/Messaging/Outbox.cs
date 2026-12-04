@@ -8,13 +8,13 @@ public sealed class OutboxMessage
 {
     private OutboxMessage() { } // EF
 
-    public OutboxMessage(string type, string payload, DateTimeOffset now)
+    public OutboxMessage(string type, string payload, DateTimeOffset now, DateTimeOffset? notBefore = null)
     {
         Id = Guid.CreateVersion7();
         Type = type;
         Payload = payload;
         OccurredAt = now;
-        NextAttemptAt = now;
+        NextAttemptAt = notBefore is { } later && later > now ? later : now;
     }
 
     public Guid Id { get; private set; }
@@ -79,4 +79,15 @@ public static class OutboxDbContextExtensions
             MessageTypeAttribute.NameOf(typeof(TMessage)),
             JsonSerializer.Serialize(message, Json),
             now ?? DateTimeOffset.UtcNow));
+
+    /// <summary>
+    /// Queues a message that must not be handled before <paramref name="notBefore"/> (e.g. "cancel this order
+    /// if it is still unpaid in an hour"). Saved with the business data, exactly like <see cref="Enqueue{TMessage}"/>.
+    /// </summary>
+    public static void EnqueueDelayed<TMessage>(this DbContext db, TMessage message, DateTimeOffset now, DateTimeOffset notBefore)
+        where TMessage : IMessage =>
+        db.Set<OutboxMessage>().Add(new OutboxMessage(
+            MessageTypeAttribute.NameOf(typeof(TMessage)),
+            JsonSerializer.Serialize(message, Json),
+            now, notBefore));
 }

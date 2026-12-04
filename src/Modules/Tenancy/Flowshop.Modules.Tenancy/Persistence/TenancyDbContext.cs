@@ -33,6 +33,11 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
             store.Property(s => s.Currency).HasMaxLength(3).IsRequired();
             store.Property(s => s.Status).HasConversion<string>().HasMaxLength(20);
             store.Property(s => s.ThemeSettings).HasColumnType("jsonb").HasConversion(JsonDictionary.Converter, JsonDictionary.Comparer);
+            store.Property(s => s.LegalName).HasMaxLength(150);
+            store.Property(s => s.VatNumber).HasMaxLength(10);
+            store.Property(s => s.BusinessAddress).HasMaxLength(400);
+            store.Property(s => s.ContactEmail).HasMaxLength(254);
+            store.Property(s => s.ContactPhone).HasMaxLength(20);
         });
     }
 }

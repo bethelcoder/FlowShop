@@ -1,7 +1,12 @@
+{% assign current = product.selected_or_first_available_variant %}
 <article class="product">
   <div class="gallery">
-    {% if product.featured_image %}
-      <img src="{{ product.featured_image }}" alt="{{ product.title }}" width="900" height="1200">
+    {% if product.images.size > 0 %}
+      {% for image in product.images %}
+        <img src="{{ image.src }}" alt="{{ image.alt }}" width="900" height="900"{% if forloop.first %} fetchpriority="high"{% else %} loading="lazy"{% endif %}>
+      {% endfor %}
+    {% elsif product.featured_image %}
+      <img src="{{ product.featured_image }}" alt="{{ product.title }}" width="900" height="900">
     {% else %}
       <div class="placeholder" aria-hidden="true"></div>
     {% endif %}
@@ -9,10 +14,29 @@
   <div class="details">
     <h1>{{ product.title }}</h1>
     <p class="price">
-      {% if product.on_sale %}<span class="sale">{{ product.price | money }}</span> <s>{{ product.compare_at_price | money }}</s>{% else %}{{ product.price | money }}{% endif %}
+      {% if current %}{% assign price = current.price %}{% assign compare = current.compare_at_price %}{% else %}{% assign price = product.price %}{% assign compare = product.compare_at_price %}{% endif %}
+      {% if compare and compare > price %}<span class="sale">{{ price | money }}</span> <s>{{ compare | money }}</s>{% else %}{{ price | money }}{% endif %}
     </p>
+    <form method="post" action="/cart/add" class="add-to-cart">
+      {% if product.has_only_default_variant %}
+        <input type="hidden" name="id" value="{{ current.id }}">
+      {% else %}
+        <label for="variant">{% for option in product.options %}{{ option.name }}{% unless forloop.last %} / {% endunless %}{% endfor %}</label>
+        <select id="variant" name="id">
+          {% for variant in product.variants %}
+            <option value="{{ variant.id }}"{% if current and variant.id == current.id %} selected{% endif %}{% unless variant.available %} disabled{% endunless %}>{{ variant.title }} – {{ variant.price | money }}{% unless variant.available %} (sold out){% endunless %}</option>
+          {% endfor %}
+        </select>
+      {% endif %}
+      <label for="quantity">Quantity</label>
+      <input id="quantity" name="quantity" type="number" min="1" max="99" value="1" inputmode="numeric">
+      {% if product.available %}
+        <button type="submit">Add to bag</button>
+      {% else %}
+        <button type="submit" disabled>Sold out</button>
+      {% endif %}
+    </form>
     {% if product.description %}<div class="description">{{ product.description | newline_to_br }}</div>{% endif %}
-    <button type="button" disabled title="Checkout arrives in Phase 4">Add to bag</button>
   </div>
 </article>
-<p class="back"><a href="/">&larr; Back to the collection</a></p>
+<p class="back"><a href="/collections/all">&larr; Back to the collection</a></p>

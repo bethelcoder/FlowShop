@@ -29,6 +29,23 @@ public sealed class Store
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? WentLiveAt { get; private set; }
 
+    // Business details: printed on invoices and shown to shoppers at checkout.
+    public string? LegalName { get; private set; }
+    /// <summary>SARS VAT registration number (10 digits, starting with 4). Set = invoices are tax invoices.</summary>
+    public string? VatNumber { get; private set; }
+    public string? BusinessAddress { get; private set; }
+    public string? ContactEmail { get; private set; }
+    public string? ContactPhone { get; private set; }
+
+    public void UpdateBusinessDetails(string? legalName, string? vatNumber, string? address, string? email, string? phone)
+    {
+        LegalName = legalName;
+        VatNumber = vatNumber;
+        BusinessAddress = address;
+        ContactEmail = email;
+        ContactPhone = phone;
+    }
+
     public void ChooseTheme(string themeName, IReadOnlyDictionary<string, string> settings, DateTimeOffset now)
     {
         ThemeName = themeName;

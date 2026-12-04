@@ -63,6 +63,11 @@ public sealed partial class LiquidThemeRenderer(IOptions<ThemeOptions> options)
         context.SetValue("template", page.Template);
         if (page.Products is not null) context.SetValue("products", page.Products);
         if (page.Product is not null) context.SetValue("product", page.Product);
+        context.SetValue("collections", page.Collections ?? []);
+        if (page.Collection is not null) context.SetValue("collection", page.Collection);
+        if (page.Paginate is not null) context.SetValue("paginate", page.Paginate);
+        if (page.Search is not null) context.SetValue("search", page.Search);
+        if (page.Cart is not null) context.SetValue("cart", page.Cart);
         // Theme settings: {{ settings.accent_color }}, {% if settings.show_vat_note %} ...
         context.SetValue("settings", page.Settings ?? new Dictionary<string, object>());
         return context;
@@ -117,6 +122,64 @@ public sealed partial class LiquidThemeRenderer(IOptions<ThemeOptions> options)
         s.Register<ProductDrop, long?>("compare_at_price", x => x.CompareAtPrice);
         s.Register<ProductDrop, string?>("featured_image", x => x.FeaturedImage);
         s.Register<ProductDrop, bool>("on_sale", x => x.OnSale);
+        s.Register<ProductDrop, bool>("available", x => x.Available);
+        s.Register<ProductDrop, bool>("has_only_default_variant", x => x.HasOnlyDefaultVariant);
+        s.Register<ProductDrop, bool>("price_varies", x => x.PriceVaries);
+        s.Register<ProductDrop, IReadOnlyList<ImageDrop>>("images", x => x.Images ?? []);
+        s.Register<ProductDrop, IReadOnlyList<OptionDrop>>("options", x => x.Options ?? []);
+        s.Register<ProductDrop, IReadOnlyList<VariantDrop>>("variants", x => x.Variants ?? []);
+        s.Register<ProductDrop, VariantDrop?>("selected_or_first_available_variant",
+            x => x.SelectedVariant ?? x.Variants?.FirstOrDefault(v => v.Available) ?? x.Variants?.FirstOrDefault());
+
+        s.Register<ImageDrop, string>("src", x => x.Src);
+        s.Register<ImageDrop, string?>("alt", x => x.Alt);
+
+        s.Register<OptionDrop, string>("name", x => x.Name);
+        s.Register<OptionDrop, int>("position", x => x.Position);
+        s.Register<OptionDrop, IReadOnlyList<string>>("values", x => x.Values);
+
+        s.Register<VariantDrop, string>("id", x => x.Id);
+        s.Register<VariantDrop, string>("title", x => x.Title);
+        s.Register<VariantDrop, string?>("option1", x => x.Option1);
+        s.Register<VariantDrop, string?>("option2", x => x.Option2);
+        s.Register<VariantDrop, string?>("option3", x => x.Option3);
+        s.Register<VariantDrop, long>("price", x => x.Price);
+        s.Register<VariantDrop, long?>("compare_at_price", x => x.CompareAtPrice);
+        s.Register<VariantDrop, bool>("available", x => x.Available);
+        s.Register<VariantDrop, string?>("sku", x => x.Sku);
+
+        s.Register<CollectionDrop, string>("title", x => x.Title);
+        s.Register<CollectionDrop, string>("handle", x => x.Handle);
+        s.Register<CollectionDrop, string>("url", x => x.Url);
+        s.Register<CollectionDrop, string?>("description", x => x.Description);
+        s.Register<CollectionDrop, string?>("image", x => x.Image);
+        s.Register<CollectionDrop, int>("products_count", x => x.ProductsCount);
+
+        s.Register<PaginateDrop, int>("current_page", x => x.CurrentPage);
+        s.Register<PaginateDrop, int>("pages", x => x.Pages);
+        s.Register<PaginateDrop, int>("items", x => x.Items);
+        s.Register<PaginateDrop, string?>("previous_url", x => x.PreviousUrl);
+        s.Register<PaginateDrop, string?>("next_url", x => x.NextUrl);
+
+        s.Register<SearchDrop, string>("terms", x => x.Terms);
+        s.Register<SearchDrop, bool>("performed", x => x.Performed);
+        s.Register<SearchDrop, IReadOnlyList<ProductDrop>>("results", x => x.Results);
+        s.Register<SearchDrop, int>("results_count", x => x.Results.Count);
+
+        s.Register<CartDrop, int>("item_count", x => x.ItemCount);
+        s.Register<CartDrop, long>("total_price", x => x.TotalPrice);
+        s.Register<CartDrop, IReadOnlyList<CartItemDrop>>("items", x => x.Items);
+        s.Register<CartDrop, IReadOnlyList<string>>("messages", x => x.Messages);
+
+        s.Register<CartItemDrop, string>("variant_id", x => x.VariantId);
+        s.Register<CartItemDrop, string>("product_title", x => x.ProductTitle);
+        s.Register<CartItemDrop, string>("variant_title", x => x.VariantTitle);
+        s.Register<CartItemDrop, string>("url", x => x.Url);
+        s.Register<CartItemDrop, string?>("image", x => x.Image);
+        s.Register<CartItemDrop, int>("quantity", x => x.Quantity);
+        s.Register<CartItemDrop, long>("price", x => x.Price);
+        s.Register<CartItemDrop, long>("line_price", x => x.LinePrice);
+        s.Register<CartItemDrop, bool>("available", x => x.Available);
     }
 
     /// <summary>{{ product.price | money }} → R1,299.00 (prices are stored in cents).</summary>

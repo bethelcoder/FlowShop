@@ -81,6 +81,34 @@ public sealed class StoreService(TenancyDbContext db, ICacheInvalidator cache, I
         return (ToInfo(store), null);
     }
 
+    /// <summary>Legal name, VAT number, address and contact details for invoices.</summary>
+    public async Task<(StoreInfo? Store, IReadOnlyList<string> Errors)> UpdateBusinessDetailsAsync(Guid id, BusinessDetails details, CancellationToken ct = default)
+    {
+        static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
+        var legal = Clean(details.LegalName);
+        var vat = Clean(details.VatNumber)?.Replace(" ", "");
+        var address = Clean(details.Address);
+        var email = Clean(details.Email);
+        var phone = Clean(details.Phone);
+
+        var errors = new List<string>();
+        if (legal?.Length > 150) errors.Add("Keep the registered business name under 150 characters.");
+        if (vat is not null && !System.Text.RegularExpressions.Regex.IsMatch(vat, @"^4\d{9}$"))
+            errors.Add("A South African VAT number has 10 digits and starts with 4.");
+        if (vat is not null && address is null) errors.Add("Tax invoices need your business address.");
+        if (address?.Length > 400) errors.Add("Keep the address under 400 characters.");
+        if (email is not null && (email.Length > 254 || !System.Net.Mail.MailAddress.TryCreate(email, out _))) errors.Add("That email address doesn't look right.");
+        if (phone is not null && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\+?[0-9 ()-]{9,20}$")) errors.Add("That phone number doesn't look right.");
+        if (errors.Count > 0) return (null, errors);
+
+        var store = await db.Stores.FirstOrDefaultAsync(s => s.Id == id, ct);
+        if (store is null) return (null, ["Store not found."]);
+        store.UpdateBusinessDetails(legal, vat, address, email, phone);
+        await db.SaveChangesAsync(ct);
+        await ForgetAsync(store, ct);
+        return (ToInfo(store), []);
+    }
+
     /// <summary>Undo for a store whose owner membership could not be saved during onboarding.</summary>
     public async Task DeleteAsync(Guid id, CancellationToken ct = default) =>
         await db.Stores.Where(s => s.Id == id).ExecuteDeleteAsync(ct);
@@ -94,5 +122,6 @@ public sealed class StoreService(TenancyDbContext db, ICacheInvalidator cache, I
 
     internal static StoreInfo ToInfo(Store s) =>
         new(s.Id, s.Name, s.Subdomain, s.ThemeName, s.ThemeSettings, s.ThemeChosenAt is not null,
-            s.Currency, s.Status.ToString(), s.CreatedAt, s.WentLiveAt);
+            s.Currency, s.Status.ToString(), s.CreatedAt, s.WentLiveAt,
+            new BusinessDetails(s.LegalName, s.VatNumber, s.BusinessAddress, s.ContactEmail, s.ContactPhone));
 }

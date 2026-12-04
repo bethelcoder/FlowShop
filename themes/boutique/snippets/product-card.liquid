@@ -5,6 +5,7 @@
     <div class="placeholder" aria-hidden="true"></div>
   {% endif %}
   <h2>{{ product.title }}</h2>
+  {% unless product.available %}<span class="sold-out">Sold out</span>{% endunless %}
   <p class="price">
     {% if product.on_sale %}<span class="sale">{{ product.price | money }}</span> <s>{{ product.compare_at_price | money }}</s>{% else %}{{ product.price | money }}{% endif %}
   </p>

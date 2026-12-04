@@ -10,7 +10,36 @@ export type Membership = { storeId: string; role: StoreRole };
 export type Me = { id: string; email: string; emailConfirmed: boolean; twoFactorEnabled: boolean; memberships: Membership[] };
 export type MyStore = { id: string; name: string; subdomain: string; status: string; role: StoreRole };
 export type SubdomainAvailability = { subdomain: string; available: boolean; reason: string | null };
-export type Product = { id: string; title: string; handle: string; description: string | null; priceCents: number; compareAtPriceCents: number | null; imageUrl: string | null };
+export type ProductStatus = "Draft" | "Active" | "Archived";
+export type ProductSummary = {
+  id: string; title: string; handle: string; status: ProductStatus; priceCents: number; compareAtPriceCents: number | null;
+  imageUrl: string | null; variantCount: number; inventory: number | null; available: boolean; updatedAt: string;
+};
+export type ProductImage = { url: string; alt: string | null };
+export type ProductOption = { name: string; values: string[] };
+export type Variant = {
+  id: string; title: string; option1: string | null; option2: string | null; option3: string | null; priceCents: number;
+  compareAtPriceCents: number | null; sku: string | null; trackInventory: boolean; inventoryQuantity: number; available: boolean;
+};
+export type Product = {
+  id: string; title: string; handle: string; description: string | null; status: ProductStatus; priceCents: number;
+  compareAtPriceCents: number | null; imageUrl: string | null; seoTitle: string | null; seoDescription: string | null;
+  images: ProductImage[]; options: ProductOption[]; variants: Variant[]; collectionIds: string[]; updatedAt: string; available: boolean;
+};
+export type VariantInput = {
+  id: string | null; option1: string | null; option2: string | null; option3: string | null; priceCents: number;
+  compareAtPriceCents: number | null; sku: string | null; trackInventory: boolean; inventoryQuantity: number;
+};
+export type SaveProduct = {
+  title: string; priceCents: number; description?: string | null; imageUrl?: string | null; handle?: string | null; status?: ProductStatus;
+  seoTitle?: string | null; seoDescription?: string | null; images?: ProductImage[]; options?: ProductOption[]; variants?: VariantInput[];
+  compareAtPriceCents?: number | null; sku?: string | null; trackInventory?: boolean; inventoryQuantity?: number; collectionIds?: string[];
+};
+export type Collection = {
+  id: string; title: string; handle: string; description: string | null; imageUrl: string | null; published: boolean;
+  seoTitle: string | null; seoDescription: string | null; productIds: string[]; updatedAt: string;
+};
+export type SaveCollection = Omit<Collection, "id" | "updatedAt" | "handle"> & { handle?: string | null };
 export type Member = { userId: string; email: string; role: StoreRole; joinedAt: string };
 export type Invitation = { id: string; email: string; role: StoreRole; expiresAt: string };
 export type InvitationCreated = Invitation & { inviteUrl: string };
@@ -69,9 +98,67 @@ export const createStore = (name: string, subdomain: string) => api<MyStore>("/a
 export const myStores = () => api<MyStore[]>("/api/stores/mine");
 
 // ---- catalog (store-scoped) ----
-export const listProducts = (storeId: string) => api<Product[]>("/api/catalog/products", { storeId });
-export const createProduct = (storeId: string, product: { title: string; priceCents: number; description?: string; imageUrl?: string }) =>
+export const listProducts = (storeId: string, q?: string) =>
+  api<ProductSummary[]>(`/api/catalog/products${q ? `?q=${encodeURIComponent(q)}` : ""}`, { storeId });
+export const getProduct = (storeId: string, id: string) => api<Product>(`/api/catalog/products/${id}`, { storeId });
+export const createProduct = (storeId: string, product: SaveProduct) =>
   api<Product>("/api/catalog/products", { method: "POST", storeId, json: product });
+export const updateProduct = (storeId: string, id: string, product: SaveProduct) =>
+  api<Product>(`/api/catalog/products/${id}`, { method: "PUT", storeId, json: product });
+export const deleteProduct = (storeId: string, id: string) => api<void>(`/api/catalog/products/${id}`, { method: "DELETE", storeId });
+
+export const listCollections = (storeId: string) => api<Collection[]>("/api/catalog/collections", { storeId });
+export const saveCollection = (storeId: string, id: string | null, collection: SaveCollection) =>
+  api<Collection>(id ? `/api/catalog/collections/${id}` : "/api/catalog/collections", { method: id ? "PUT" : "POST", storeId, json: collection });
+export const deleteCollection = (storeId: string, id: string) => api<void>(`/api/catalog/collections/${id}`, { method: "DELETE", storeId });
+
+// ---- orders (store-scoped) ----
+export type OrderStatus = "AwaitingPayment" | "Paid" | "Fulfilled" | "Cancelled";
+export type OrderLine = {
+  variantId: string; productId: string; title: string; variantTitle: string | null; sku: string | null; imageUrl: string | null;
+  unitPriceCents: number; quantity: number; totalCents: number;
+};
+export type Address = { line1: string; line2: string | null; suburb: string | null; city: string; province: string; postalCode: string };
+export type OrderSummary = {
+  id: string; number: number; status: OrderStatus; customerName: string; email: string; totalCents: number; itemCount: number;
+  paymentProvider: string; attention: string | null; createdAt: string;
+};
+export type Order = {
+  id: string; number: number; status: OrderStatus; accessToken: string; email: string; phone: string; firstName: string; lastName: string;
+  note: string | null; deliveryType: "Courier" | "PickupPoint" | "Collection"; deliveryName: string; deliveryEstimate: string | null;
+  shippingAddress: Address | null; pickupDetails: string | null; lines: OrderLine[]; subtotalCents: number; shippingCents: number;
+  totalCents: number; vatCents: number; paymentProvider: string; paymentTestMode: boolean; paymentReference: string | null;
+  paymentDueAt: string | null; attention: string | null; trackingNumber: string | null; trackingUrl: string | null; createdAt: string;
+  paidAt: string | null; fulfilledAt: string | null; cancelledAt: string | null; cancelReason: string | null; customerName: string; itemCount: number;
+};
+export const listOrders = (storeId: string, status?: OrderStatus | "", q?: string) => {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (q) params.set("q", q);
+  return api<OrderSummary[]>(`/api/orders${params.size ? `?${params}` : ""}`, { storeId });
+};
+export const getOrder = (storeId: string, id: string) => api<Order>(`/api/orders/${id}`, { storeId });
+export const markOrderPaid = (storeId: string, id: string) => api<Order>(`/api/orders/${id}/mark-paid`, { method: "POST", storeId });
+export const fulfilOrder = (storeId: string, id: string, trackingNumber: string, trackingUrl: string) =>
+  api<Order>(`/api/orders/${id}/fulfil`, { method: "POST", storeId, json: { trackingNumber: trackingNumber || null, trackingUrl: trackingUrl || null } });
+export const cancelOrder = (storeId: string, id: string, reason: string) =>
+  api<Order>(`/api/orders/${id}/cancel`, { method: "POST", storeId, json: { reason } });
+export const clearOrderAttention = (storeId: string, id: string) => api<void>(`/api/orders/${id}/clear-attention`, { method: "POST", storeId });
+
+/** The invoice needs the store header, so it's fetched here and opened from a blob URL. */
+export async function openInvoice(storeId: string, id: string) {
+  const res = await fetch(`${API_URL}/api/orders/${id}/invoice`, { credentials: "include", headers: { [STORE_HEADER]: storeId } });
+  if (!res.ok) throw new ApiError("Couldn't load the invoice.", res.status);
+  const url = URL.createObjectURL(new Blob([await res.text()], { type: "text/html" }));
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+// ---- business details (printed on invoices) ----
+export type BusinessDetails = { legalName: string | null; vatNumber: string | null; address: string | null; email: string | null; phone: string | null };
+export const getBusinessDetails = (storeId: string) => api<BusinessDetails>("/api/store/details", { storeId });
+export const saveBusinessDetails = (storeId: string, details: BusinessDetails) =>
+  api<BusinessDetails>("/api/store/details", { method: "PUT", storeId, json: details });
 
 /** Uploads a JPG/PNG/WebP (max 5 MB) to the store's media storage and returns its public URL. */
 export const uploadImage = (storeId: string, file: File) => {
@@ -107,7 +194,7 @@ export type ProviderField = { id: string; label: string; secret: boolean; requir
 export type ProviderDefinition = { provider: PaymentProvider; name: string; description: string; supportsTestMode: boolean; fields: ProviderField[] };
 export type PaymentMethod = {
   provider: PaymentProvider; name: string; enabled: boolean; testMode: boolean;
-  settings: Record<string, string>; secretHints: Record<string, string>; updatedAt: string;
+  settings: Record<string, string>; secretHints: Record<string, string>; updatedAt: string; notice?: string | null;
 };
 export const listProviders = (storeId: string) => api<ProviderDefinition[]>("/api/payments/providers", { storeId });
 export const listPaymentMethods = (storeId: string) => api<PaymentMethod[]>("/api/payments/methods", { storeId });
@@ -146,3 +233,13 @@ export const parseRand = (value: string): number | null => {
 
 export const formatRand = (cents: number) =>
   "R" + (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** "0821234567" / "+27 82..." → a wa.me link (WhatsApp click-to-chat). Null if it isn't a usable number. */
+export const whatsAppLink = (phone: string, text: string) => {
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("0") && digits.length === 10) digits = "27" + digits.slice(1);
+  return digits.length >= 10 ? `https://wa.me/${digits}?text=${encodeURIComponent(text)}` : null;
+};
+
+export const formatDate = (iso: string) =>
+  new Date(iso).toLocaleString("en-ZA", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Johannesburg" });

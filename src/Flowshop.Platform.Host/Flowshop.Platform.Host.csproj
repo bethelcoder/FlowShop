@@ -9,6 +9,7 @@
     <ProjectReference Include="..\Modules\Shipping\Flowshop.Modules.Shipping\Flowshop.Modules.Shipping.csproj" />
     <ProjectReference Include="..\Modules\Notifications\Flowshop.Modules.Notifications\Flowshop.Modules.Notifications.csproj" />
     <ProjectReference Include="..\BuildingBlocks\Flowshop.ServiceDefaults\Flowshop.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Modules\Orders\Flowshop.Modules.Orders\Flowshop.Modules.Orders.csproj" />
   </ItemGroup>
 
   <ItemGroup>

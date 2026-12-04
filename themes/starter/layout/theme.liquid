@@ -13,6 +13,12 @@
     <a class="brand" href="/">
       {% if settings.logo != blank %}<img src="{{ settings.logo }}" alt="{{ shop.name }}" height="40">{% else %}{{ shop.name }}{% endif %}
     </a>
+    <nav class="site-nav" aria-label="Main">
+      <a href="/collections/all">Shop</a>
+      {% for c in collections limit: 5 %}<a href="{{ c.url }}">{{ c.title }}</a>{% endfor %}
+      <a href="/search">Search</a>
+      <a href="/cart" class="cart-link">Cart <span class="cart-count" data-cart-count hidden></span></a>
+    </nav>
   </header>
 
   <main class="container">
