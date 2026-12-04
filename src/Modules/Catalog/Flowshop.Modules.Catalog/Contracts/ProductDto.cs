@@ -1,3 +1,4 @@
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.Modules.Catalog.Domain;
 
 namespace Flowshop.Modules.Catalog.Contracts;
@@ -34,7 +35,8 @@ public sealed record ProductDto(
     IReadOnlyList<ProductOptionDto> Options,
     IReadOnlyList<VariantDto> Variants,
     IReadOnlyList<Guid> CollectionIds,
-    DateTimeOffset UpdatedAt)
+    DateTimeOffset UpdatedAt,
+    int? WeightGrams = null)
 {
     public bool Available => Variants.Any(v => v.Available);
 }
@@ -85,7 +87,9 @@ public sealed record CreateProductRequest(
     string? Sku = null,
     bool TrackInventory = false,
     int InventoryQuantity = 0,
-    List<Guid>? CollectionIds = null);
+    List<Guid>? CollectionIds = null,
+    /// <summary>Shipping weight of one unit in grams (used for courier quotes).</summary>
+    int? WeightGrams = null);
 
 public sealed record CollectionDto(
     Guid Id,
@@ -120,7 +124,8 @@ public sealed record SellableVariant(
     long PriceCents,
     string? Sku,
     bool TrackInventory,
-    int InventoryQuantity)
+    int InventoryQuantity,
+    int? WeightGrams = null)
 {
     public bool Available => !TrackInventory || InventoryQuantity > 0;
 }
@@ -129,3 +134,30 @@ public sealed record StockLine(Guid VariantId, int Quantity);
 
 /// <summary>For sitemap.xml.</summary>
 public sealed record SitemapEntry(string Path, DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Command: copy an imported product's photos from the old store into our storage, then attach them.
+/// Queued in the catalog outbox with the product, so a crash or a slow old store doesn't lose them.
+/// The host handles it (it owns storage and outbound HTTP).
+/// </summary>
+[MessageType("catalog.copy-product-images.v1")]
+public sealed record CopyProductImages(Guid StoreId, Guid ProductId, IReadOnlyList<ProductImageDto> Images) : IMessage;
+
+public enum ImportOutcome { Create, AlreadyExists, Invalid }
+
+public sealed record ImportProductRow(int Row, string Title, string Handle, int Variants, int Photos, ProductStatus Status,
+    ImportOutcome Outcome, string? Problem);
+
+public sealed record ImportIssueDto(int Row, string Product, string Message);
+
+/// <summary>What an import will do (preview) or did.</summary>
+public sealed record ImportReport(
+    string Format,
+    bool Imported,
+    int Created,
+    int AlreadyExist,
+    int Invalid,
+    int PhotosQueued,
+    IReadOnlyList<string> NewCollections,
+    IReadOnlyList<ImportProductRow> Products,
+    IReadOnlyList<ImportIssueDto> Warnings);

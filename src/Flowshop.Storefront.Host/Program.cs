@@ -57,10 +57,19 @@ var contentTypes = new FileExtensionContentTypeProvider();
 app.UseServiceDefaults();
 app.MapDefaultEndpoints();
 
+// 0. The TLS front door (Caddy on-demand TLS, see deploy/Caddyfile) asks before getting a certificate
+// for a host name: only our stores' subdomains and verified merchant domains get one.
+app.MapGet("/__flowshop/tls-allowed", async (string? domain, DomainService domains, CancellationToken ct) =>
+    !string.IsNullOrWhiteSpace(domain) && await domains.MayServeAsync(domain, ct) ? Results.Ok() : Results.NotFound());
+
 // 1. Which store is this? Decided only by the host name the shopper typed.
 app.Use(async (context, next) =>
 {
-    if (context.Request.Path.StartsWithSegments("/health")) { await next(); return; }
+    if (context.Request.Path.StartsWithSegments("/health") || context.Request.Path.StartsWithSegments("/__flowshop/tls-allowed"))
+    {
+        await next();
+        return;
+    }
 
     var resolver = context.RequestServices.GetRequiredService<IStoreResolver>();
     var store = await resolver.ResolveByHostAsync(context.Request.Host.Value ?? string.Empty, context.RequestAborted);
@@ -68,6 +77,18 @@ app.Use(async (context, next) =>
     {
         context.Response.StatusCode = StatusCodes.Status404NotFound;
         await context.Response.WriteAsync("<!doctype html><title>Store not found</title><h1>This store doesn't exist (yet).</h1>");
+        return;
+    }
+
+    // The merchant's own domain is the store's address: send shoppers (and search engines) there. 302, not
+    // 301: browsers remember a 301 for ever, which would strand shoppers if the merchant later removes the domain.
+    if (store.PrimaryDomain is { } primary && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method))
+        && HostParser.Normalize(context.Request.Host.Value ?? "") != primary
+        && !context.Request.Path.StartsWithSegments("/__flowshop"))
+    {
+        var template = app.Configuration["Storefront:CustomDomainUrlTemplate"] ?? "https://{domain}";
+        context.Response.Redirect(template.Replace("{domain}", primary, StringComparison.Ordinal)
+            + context.Request.PathBase + context.Request.Path + context.Request.QueryString);
         return;
     }
 

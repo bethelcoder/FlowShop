@@ -8,7 +8,8 @@ const STORE_HEADER = "X-Flowshop-Store";
 export type StoreRole = "Owner" | "Admin" | "Staff";
 export type Membership = { storeId: string; role: StoreRole };
 export type Me = { id: string; email: string; emailConfirmed: boolean; twoFactorEnabled: boolean; memberships: Membership[] };
-export type MyStore = { id: string; name: string; subdomain: string; status: string; role: StoreRole };
+/** storeUrl: where shoppers find the store (its own domain when one is live, otherwise the subdomain). */
+export type MyStore = { id: string; name: string; subdomain: string; status: string; role: StoreRole; storeUrl: string };
 export type SubdomainAvailability = { subdomain: string; available: boolean; reason: string | null };
 export type ProductStatus = "Draft" | "Active" | "Archived";
 export type ProductSummary = {
@@ -25,6 +26,7 @@ export type Product = {
   id: string; title: string; handle: string; description: string | null; status: ProductStatus; priceCents: number;
   compareAtPriceCents: number | null; imageUrl: string | null; seoTitle: string | null; seoDescription: string | null;
   images: ProductImage[]; options: ProductOption[]; variants: Variant[]; collectionIds: string[]; updatedAt: string; available: boolean;
+  weightGrams: number | null;
 };
 export type VariantInput = {
   id: string | null; option1: string | null; option2: string | null; option3: string | null; priceCents: number;
@@ -34,6 +36,7 @@ export type SaveProduct = {
   title: string; priceCents: number; description?: string | null; imageUrl?: string | null; handle?: string | null; status?: ProductStatus;
   seoTitle?: string | null; seoDescription?: string | null; images?: ProductImage[]; options?: ProductOption[]; variants?: VariantInput[];
   compareAtPriceCents?: number | null; sku?: string | null; trackInventory?: boolean; inventoryQuantity?: number; collectionIds?: string[];
+  weightGrams?: number | null;
 };
 export type Collection = {
   id: string; title: string; handle: string; description: string | null; imageUrl: string | null; published: boolean;
@@ -177,6 +180,34 @@ export const uploadImage = (storeId: string, file: File) => {
   return api<{ url: string }>("/api/store/images", { method: "POST", storeId, body });
 };
 
+// ---- custom domains ----
+export type DnsRecord = { type: "TXT" | "CNAME" | "A" | "AAAA"; name: string; value: string; purpose: string; found: boolean };
+export type StoreDomain = {
+  id: string; hostname: string; verified: boolean; pointsHere: boolean; isPrimary: boolean; live: boolean;
+  createdAt: string; lastCheckedAt: string | null; problem: string | null; records: DnsRecord[];
+};
+export const listDomains = (storeId: string) => api<StoreDomain[]>("/api/store/domains", { storeId });
+export const addDomain = (storeId: string, hostname: string) => api<StoreDomain>("/api/store/domains", { method: "POST", storeId, json: { hostname } });
+export const checkDomain = (storeId: string, id: string) => api<StoreDomain>(`/api/store/domains/${id}/check`, { method: "POST", storeId });
+export const makeDomainPrimary = (storeId: string, id: string) => api<StoreDomain>(`/api/store/domains/${id}/primary`, { method: "POST", storeId });
+export const removeDomain = (storeId: string, id: string) => api<void>(`/api/store/domains/${id}`, { method: "DELETE", storeId });
+
+// ---- product import (Shopify / WooCommerce CSV) ----
+export type ImportOutcome = "Create" | "AlreadyExists" | "Invalid";
+export type ImportProductRow = {
+  row: number; title: string; handle: string; variants: number; photos: number; status: ProductStatus; outcome: ImportOutcome; problem: string | null;
+};
+export type ImportReport = {
+  format: "Shopify" | "WooCommerce"; imported: boolean; created: number; alreadyExist: number; invalid: number; photosQueued: number;
+  newCollections: string[]; products: ImportProductRow[]; warnings: { row: number; product: string; message: string }[];
+};
+/** save=false previews (nothing is stored); save=true imports. Send the same file both times. */
+export const importProducts = (storeId: string, file: File, save: boolean) => {
+  const body = new FormData();
+  body.append("file", file);
+  return api<ImportReport>(`/api/catalog/import?save=${save}`, { method: "POST", storeId, body });
+};
+
 // ---- onboarding (store-scoped) ----
 export type SetupStep = { key: "theme" | "product" | "payments" | "delivery"; title: string; done: boolean };
 export type SetupStatus = {
@@ -216,15 +247,36 @@ export const removePaymentMethod = (storeId: string, provider: PaymentProvider) 
 
 // ---- delivery ----
 export type DeliveryKind = "Courier" | "PickupPoint" | "Collection";
+/** BobGo: live courier prices for the shopper's address (priceCents is the fallback). Pargo: shoppers pick a point on Pargo's map. */
+export type DeliveryProvider = "None" | "BobGo" | "Pargo";
 export type DeliveryMethod = {
   id: string; kind: DeliveryKind; name: string; priceCents: number; freeOverCents: number | null;
-  estimate: string | null; collectionAddress: string | null; enabled: boolean;
+  estimate: string | null; collectionAddress: string | null; enabled: boolean; provider: DeliveryProvider;
 };
 export type SaveDeliveryMethod = Omit<DeliveryMethod, "id">;
 export const listDeliveryMethods = (storeId: string) => api<DeliveryMethod[]>("/api/delivery/methods", { storeId });
 export const addDeliveryMethod = (storeId: string, method: SaveDeliveryMethod) =>
   api<DeliveryMethod>("/api/delivery/methods", { method: "POST", storeId, json: method });
 export const removeDeliveryMethod = (storeId: string, id: string) => api<void>(`/api/delivery/methods/${id}`, { method: "DELETE", storeId });
+
+export type ShipFrom = { company: string | null; street: string; suburb: string | null; city: string; province: string; postalCode: string };
+export type ShippingSettings = {
+  bobGoConnected: boolean; bobGoKeyHint: string | null; bobGoSandbox: boolean; shipFrom: ShipFrom | null;
+  defaultWeightGrams: number; pargoMapToken: string | null;
+};
+/** An empty bobGoApiKey keeps the saved key. */
+export type SaveShippingSettings = {
+  bobGoApiKey?: string | null; disconnectBobGo?: boolean; bobGoSandbox: boolean; shipFrom: ShipFrom | null;
+  defaultWeightGrams: number; pargoMapToken: string | null;
+};
+export type CourierRate = { id: string; name: string; priceCents: number; estimate: string | null };
+export type QuoteAddress = { street: string; suburb: string | null; city: string; province: string; postalCode: string };
+export const getShippingSettings = (storeId: string) => api<ShippingSettings>("/api/delivery/settings", { storeId });
+export const saveShippingSettings = (storeId: string, settings: SaveShippingSettings) =>
+  api<ShippingSettings>("/api/delivery/settings", { method: "PUT", storeId, json: settings });
+export const testCourierQuote = (storeId: string, to: QuoteAddress) =>
+  api<{ rates: CourierRate[] }>("/api/delivery/settings/test-quote", { method: "POST", storeId, json: to });
+export const PROVINCES = ["Eastern Cape", "Free State", "Gauteng", "KwaZulu-Natal", "Limpopo", "Mpumalanga", "Northern Cape", "North West", "Western Cape"];
 
 // ---- team (store-scoped) ----
 export const listMembers = (storeId: string) => api<Member[]>("/api/team/members", { storeId });

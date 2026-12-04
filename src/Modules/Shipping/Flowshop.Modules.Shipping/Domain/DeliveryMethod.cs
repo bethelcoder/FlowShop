@@ -12,7 +12,18 @@ public enum DeliveryKind
     Collection = 3,
 }
 
-/// <summary>A delivery option shoppers can pick at checkout. Flat rate for now; live courier quotes come in Phase 5.</summary>
+/// <summary>Who prices or fulfils a delivery option.</summary>
+public enum DeliveryProvider
+{
+    /// <summary>The merchant's own flat price.</summary>
+    None = 0,
+    /// <summary>Live courier prices for the shopper's address from the merchant's Bob Go account.</summary>
+    BobGo = 1,
+    /// <summary>The shopper picks a Pargo point on Pargo's map; the merchant's flat price.</summary>
+    Pargo = 2,
+}
+
+/// <summary>A delivery option shoppers can pick at checkout: a flat price, or live courier quotes (Bob Go).</summary>
 public sealed class DeliveryMethod : ITenantOwned
 {
     private DeliveryMethod() { } // EF
@@ -33,10 +44,13 @@ public sealed class DeliveryMethod : ITenantOwned
     public string? Estimate { get; private set; }
     public string? CollectionAddress { get; private set; }
     public bool Enabled { get; private set; } = true;
+    public DeliveryProvider Provider { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public void Update(DeliveryKind kind, string name, long priceCents, long? freeOverCents, string? estimate, string? collectionAddress, bool enabled)
+    public void Update(DeliveryKind kind, string name, long priceCents, long? freeOverCents, string? estimate, string? collectionAddress,
+        bool enabled, DeliveryProvider provider = DeliveryProvider.None)
     {
+        Provider = provider;
         Kind = kind;
         Name = name;
         PriceCents = priceCents;

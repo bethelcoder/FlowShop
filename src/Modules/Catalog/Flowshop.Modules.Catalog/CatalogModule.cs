@@ -27,6 +27,7 @@ public static class CatalogModule
         services.AddScoped<ProductService>();
         services.AddScoped<CollectionService>();
         services.AddScoped<InventoryService>();
+        services.AddScoped<Application.Import.ProductImportService>();
         return services;
     }
 

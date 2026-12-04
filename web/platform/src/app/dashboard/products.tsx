@@ -27,6 +27,7 @@ export default function ProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold">Products</h1>
         <div className="flex gap-3">
+          {store!.role !== "Staff" && <Link href="/dashboard/import" className="rounded-lg border border-neutral-300 px-4 py-2 font-medium hover:bg-neutral-100">Import</Link>}
           <Link href="/dashboard/collections" className="rounded-lg border border-neutral-300 px-4 py-2 font-medium hover:bg-neutral-100">Collections</Link>
           <Link href="/dashboard/product" className="rounded-lg bg-emerald-700 px-4 py-2 font-medium text-white hover:bg-emerald-800">Add product</Link>
         </div>
@@ -36,7 +37,7 @@ export default function ProductsPage() {
         action={<Input type="search" placeholder="Search products" aria-label="Search products" value={query} onChange={(e) => setQuery(e.target.value)} className="w-56" />}>
         {products === null ? <p className="text-neutral-500">Loading…</p>
           : products.length === 0 ? (
-            <p className="text-neutral-500">{query ? "No products match." : <>No products yet. <Link className="text-emerald-700 underline" href="/dashboard/product">Add your first product</Link>.</>}</p>
+            <p className="text-neutral-500">{query ? "No products match." : <>No products yet. <Link className="text-emerald-700 underline" href="/dashboard/product">Add your first product</Link>{store!.role !== "Staff" && <>, or <Link className="text-emerald-700 underline" href="/dashboard/import">import them from Shopify or WooCommerce</Link></>}.</>}</p>
           ) : (
             <ul className="divide-y divide-neutral-200">
               {products.map((p) => (

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 import { ImagePicker } from "@/components/image-picker";
 import {
-  ApiError, createProduct, deleteProduct, formatRand, getProduct, listCollections, parseRand, storeUrl, updateProduct,
+  ApiError, createProduct, deleteProduct, formatRand, getProduct, listCollections, parseRand, updateProduct,
   type Collection, type Product, type ProductImage, type ProductStatus, type SaveProduct, type VariantInput,
 } from "@/lib/api";
 import { useSession } from "../session";
@@ -53,6 +53,7 @@ export default function ProductEditor() {
   const [handle, setHandle] = useState("");
   const [seoTitle, setSeoTitle] = useState("");
   const [seoDescription, setSeoDescription] = useState("");
+  const [weightKg, setWeightKg] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -67,6 +68,7 @@ export default function ProductEditor() {
         setOptions(p.options.map((o) => ({ name: o.name, values: o.values.join(", ") })));
         setVariants(rowsFor(p)); setCollectionIds(p.collectionIds);
         setHandle(p.handle); setSeoTitle(p.seoTitle ?? ""); setSeoDescription(p.seoDescription ?? "");
+        setWeightKg(p.weightGrams ? String(p.weightGrams / 1000) : "");
         setLoaded(true);
       }).catch(() => setError("Couldn't load this product."));
     }
@@ -115,10 +117,13 @@ export default function ProductEditor() {
       });
     }
 
+    const weight = weightKg.trim() ? Math.round(Number(weightKg.trim().replace(",", ".")) * 1000) : null;
+    if (weight !== null && (!Number.isFinite(weight) || weight <= 0)) { setError("Enter the weight in kg, e.g. 0.75"); return; }
+
     const body: SaveProduct = {
       title, description: description.trim() || null, status, images, options: cleanOptions, variants: inputs,
       priceCents: Math.min(...inputs.map((v) => v.priceCents)), handle: handle.trim() || null,
-      seoTitle: seoTitle.trim() || null, seoDescription: seoDescription.trim() || null, collectionIds,
+      seoTitle: seoTitle.trim() || null, seoDescription: seoDescription.trim() || null, collectionIds, weightGrams: weight,
     };
 
     setBusy(true);
@@ -152,7 +157,7 @@ export default function ProductEditor() {
   const simple = cleanOptions.length === 0;
   const previewTitle = seoTitle.trim() || title || "Product title";
   const previewDescription = seoDescription.trim() || description.trim().slice(0, 160) || "Add a description so shoppers (and Google) know what this is.";
-  const previewUrl = `${storeUrl(store!.subdomain)}/products/${handle || "…"}`;
+  const previewUrl = `${store!.storeUrl}/products/${handle || "…"}`;
 
   return (
     <form onSubmit={onSave} className="flex flex-col gap-6">
@@ -265,6 +270,12 @@ export default function ProductEditor() {
               <option value="Draft">Draft: hidden while you work on it</option>
               <option value="Archived">Archived: no longer sold</option>
             </select>
+          </Card>
+
+          <Card title="Shipping">
+            <Field label="Weight per item (kg)" hint={<span className="text-xs text-neutral-500">Packed weight, for courier prices. Empty uses your store&apos;s default.</span>}>
+              <Input inputMode="decimal" value={weightKg} onChange={(e) => setWeightKg(e.target.value)} placeholder="0.5" />
+            </Field>
           </Card>
 
           <Card title="Collections">

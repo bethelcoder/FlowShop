@@ -10,6 +10,15 @@ public sealed class TenancyOptions
 {
     /// <summary>Stores live at {subdomain}.{RootDomain}, e.g. acme.shops.localhost in development.</summary>
     public string RootDomain { get; set; } = "shops.localhost";
+
+    /// <summary>Merchants point a CNAME here (e.g. "domains.flowshop.co.za"); it should resolve to <see cref="CustomDomainIps"/>.</summary>
+    public string CustomDomainTarget { get; set; } = "domains.shops.localhost";
+
+    /// <summary>Our public IP addresses, for bare domains (mamaskitchen.co.za) that can't use a CNAME.</summary>
+    public string[] CustomDomainIps { get; set; } = [];
+
+    /// <summary>DEVELOPMENT ONLY: treat *.localhost domains as verified and pointing here (no real DNS on a laptop).</summary>
+    public bool TrustLocalhostDomains { get; set; }
 }
 
 public interface IStoreResolver
@@ -31,9 +40,14 @@ public sealed class StoreResolver(TenancyDbContext db, HybridCache cache, IOptio
         var cached = await cache.GetOrCreateAsync(CacheKey(hostName), async token =>
         {
             var subdomain = HostParser.GetSubdomain(hostName, options.Value.RootDomain);
+            // A merchant's own domain counts once it is verified (even before DNS points here, so a
+            // shopper who arrives early still gets the right store).
             var store = subdomain is not null
                 ? await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Subdomain == subdomain, token)
-                : await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.CustomDomain == hostName, token);
+                : await (from d in db.Domains.AsNoTracking()
+                         join s in db.Stores.AsNoTracking() on d.StoreId equals s.Id
+                         where d.Hostname == hostName && d.VerifiedAt != null
+                         select s).FirstOrDefaultAsync(token);
             return new CachedStore(store is null ? null : StoreService.ToInfo(store));
         }, cancellationToken: ct);
 

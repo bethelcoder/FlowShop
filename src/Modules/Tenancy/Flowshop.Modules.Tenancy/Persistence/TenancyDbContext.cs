@@ -14,6 +14,7 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
     public const string Schema = "tenancy";
 
     public DbSet<Store> Stores => Set<Store>();
+    public DbSet<StoreDomain> Domains => Set<StoreDomain>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -38,6 +39,21 @@ public sealed class TenancyDbContext(DbContextOptions<TenancyDbContext> options)
             store.Property(s => s.BusinessAddress).HasMaxLength(400);
             store.Property(s => s.ContactEmail).HasMaxLength(254);
             store.Property(s => s.ContactPhone).HasMaxLength(20);
+        });
+
+        modelBuilder.Entity<StoreDomain>(domain =>
+        {
+            domain.ToTable("store_domains");
+            domain.HasKey(d => d.Id);
+            domain.Property(d => d.Hostname).HasMaxLength(253).IsRequired();
+            domain.Property(d => d.VerificationToken).HasMaxLength(64).IsRequired();
+            domain.Property(d => d.LastProblem).HasMaxLength(500);
+            domain.HasIndex(d => new { d.StoreId, d.Hostname }).IsUnique();
+            // Only one store can own a verified domain (pending claims don't block anyone).
+            domain.HasIndex(d => d.Hostname).IsUnique().HasFilter("\"VerifiedAt\" IS NOT NULL");
+            domain.HasOne<Store>().WithMany().HasForeignKey(d => d.StoreId).OnDelete(DeleteBehavior.Cascade);
+            domain.Ignore(d => d.IsVerified);
+            domain.Ignore(d => d.IsLive);
         });
     }
 }

@@ -150,7 +150,7 @@ public sealed class OrderMail(
         return store is null || order is null ? null : (order, store);
     }
 
-    public string OrderUrl(StoreInfo store, OrderDto order) => $"{storefront.Value.UrlFor(store.Subdomain)}/orders/{order.AccessToken}";
+    public string OrderUrl(StoreInfo store, OrderDto order) => $"{storefront.Value.UrlFor(store)}/orders/{order.AccessToken}";
 
     public string DashboardUrl(OrderDto order) => $"{(configuration["PlatformWebOrigin"] ?? "http://localhost:3000").TrimEnd('/')}/orders/{order.Id}";
 

@@ -50,6 +50,8 @@ builder.Services.AddMessageHandler<StoreWentLive, StoreWentLiveHandler>();
 builder.Services.AddOutboxProcessor<FlowshopIdentityDbContext>();
 builder.Services.AddOutboxProcessor<TenancyDbContext>();
 builder.Services.AddOrderWorkflow();
+builder.Services.AddCatalogImport(builder.Configuration, builder.Environment);
+builder.Services.AddDomainChecks();
 
 // ---- Abuse protection: per client IP. Sign-in endpoints are much stricter.
 // (Per instance; move to a Redis-backed limiter if you run many instances and need exact global limits.)
@@ -67,6 +69,10 @@ builder.Services.AddRateLimiter(o =>
             ? RateLimitPartition.GetFixedWindowLimiter("auth:" + ip, _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })
             : RateLimitPartition.GetFixedWindowLimiter("api:" + ip, _ => new FixedWindowRateLimiterOptions { PermitLimit = 600, Window = TimeSpan.FromMinutes(1) });
     });
+    // Test quotes call the courier's API: keep them few.
+    o.AddPolicy(ShippingModule.QuoteRateLimit, http => !rateLimits ? RateLimitPartition.GetNoLimiter("off")
+        : RateLimitPartition.GetFixedWindowLimiter("quote:" + (http.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // The dashboard (Next.js) calls this API with the auth cookie, so CORS must allow credentials
@@ -112,6 +118,8 @@ app.MapOrdersEndpoints(StorePolicies.Member, StorePolicies.Admin, OrderWorkflow.
         return result;
     });
 app.MapOrderWorkflowEndpoints();
+app.MapCatalogImportEndpoints();
+app.MapDomainEndpoints();
 app.MapCatalogEndpoints()
     .RequireAuthorization(StorePolicies.Member)
     .AddEndpointFilter(async (context, next) =>

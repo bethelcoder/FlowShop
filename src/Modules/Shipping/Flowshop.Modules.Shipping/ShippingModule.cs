@@ -2,6 +2,7 @@ using Flowshop.BuildingBlocks;
 using Flowshop.BuildingBlocks.Persistence;
 using Flowshop.Modules.Shipping.Application;
 using Flowshop.Modules.Shipping.Contracts;
+using Flowshop.Modules.Shipping.Couriers;
 using Flowshop.Modules.Shipping.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -24,8 +25,16 @@ public static class ShippingModule
                     npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", ShippingDbContext.Schema))
                 .AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
         services.AddScoped<DeliveryMethodService>();
+        services.AddScoped<ShippingSettingsService>();
+        services.AddScoped<CourierQuoteService>();
+        services.AddDataProtection();
+        services.AddOptions<ShippingOptions>().Bind(configuration.GetSection(ShippingOptions.Section));
+        services.AddHttpClient<IBobGoClient, BobGoClient>(BobGoClient.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15));
         return services;
     }
+
+    /// <summary>Rate limiter policy name the host must register (quotes call an external API).</summary>
+    public const string QuoteRateLimit = "courier-quotes";
 
     /// <summary>Store-scoped endpoints; the host passes the policies (see PaymentsModule).</summary>
     public static RouteGroupBuilder MapShippingEndpoints(this IEndpointRouteBuilder app, string readPolicy, string writePolicy)
@@ -42,6 +51,27 @@ public static class ShippingModule
 
         group.MapDelete("/{id:guid}", async (Guid id, DeliveryMethodService service, CancellationToken ct) =>
             await service.DeleteAsync(id, ct) ? Results.NoContent() : Results.NotFound()).RequireAuthorization(writePolicy);
+
+        var settings = app.MapGroup("/api/delivery/settings").WithTags("Delivery").RequireAuthorization(readPolicy);
+        settings.MapGet("/", async (ShippingSettingsService service, CancellationToken ct) => Results.Ok(await service.GetAsync(ct)));
+        settings.MapPut("/", async (SaveShippingSettingsRequest request, ShippingSettingsService service, CancellationToken ct) =>
+        {
+            var (saved, errors) = await service.SaveAsync(request, ct);
+            return saved is null ? Results.ValidationProblem(new Dictionary<string, string[]> { ["settings"] = errors.ToArray() }) : Results.Ok(saved);
+        }).RequireAuthorization(writePolicy);
+
+        // "Test": live prices for a sample parcel, so merchants see their Bob Go setup working before shoppers do.
+        settings.MapPost("/test-quote", async (QuoteAddress to, ShippingSettingsService service, CourierQuoteService quotes, CancellationToken ct) =>
+        {
+            var current = await service.GetAsync(ct);
+            if (!current.BobGoConnected || current.ShipFrom is null)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["settings"] = ["Connect Bob Go and add your collection address first."] });
+            var probe = new DeliveryMethodDto(Guid.Empty, Domain.DeliveryKind.Courier, "Courier", 0, null, null, null, true, Domain.DeliveryProvider.BobGo);
+            var result = await quotes.QuoteAsync(probe, to, [new QuoteItem("Sample parcel", 50_000, 1, null)], ct);
+            return result.Fallback
+                ? Results.ValidationProblem(new Dictionary<string, string[]> { ["settings"] = [result.Problem ?? "Bob Go couldn't be reached."] })
+                : Results.Ok(result);
+        }).RequireAuthorization(writePolicy).RequireRateLimiting(QuoteRateLimit);
 
         return group;
     }

@@ -119,6 +119,40 @@ Known limits:
   vector). Try each with a test account before launch. Ozow's `postpaymentrequest` API is the older of its two APIs.
 - Product photos are served at their uploaded size; resizing comes later.
 
+## Moving in, own domains and couriers (Phase 5)
+
+**Import from Shopify or WooCommerce.** Products → *Import from CSV* takes the product export of either platform
+(detected from the columns), shows what will happen to every product (create, skip because the URL handle exists,
+or problems), and imports on confirmation. Variants, prices, compare-at prices, stock, SEO text, weights and
+collections (Shopify *Type*, WooCommerce *Categories*) come across; photos are copied into our storage in the
+background (only from public addresses, max 5 MB each, real images only). Limits: 10 MB, 5,000 products per file.
+
+**Custom domains.** Settings → Domains: the merchant adds `www.theirstore.co.za` and gets two DNS records, a TXT
+record at `_flowshop.<domain>` proving ownership and a CNAME to `Tenancy:CustomDomainTarget` (A records for bare
+domains when `Tenancy:CustomDomainIps` is set). Flowshop checks every 10 minutes for 3 days, then every 6 hours. The
+first live domain becomes the store's address and the subdomain redirects to it; if DNS breaks, the store falls back
+to its subdomain. A domain belongs to the first store that proves ownership. HTTPS: Caddy with on-demand TLS asks
+the storefront's `/__flowshop/tls-allowed?domain=` before getting a certificate (see `deploy/Caddyfile`).
+
+In development, `*.localhost` domains count as verified (`Tenancy:TrustLocalhostDomains`): add `mystore.localhost`,
+press *Check now*, and `http://<subdomain>.shops.localhost:5200` redirects to `http://mystore.localhost:5200`.
+
+**Couriers.** Settings → Couriers connects the merchant's **Bob Go** account (API key, encrypted like payment
+secrets; sandbox or live) and collection address. A delivery option set to *Live prices from Bob Go* shows the
+shopper the services and prices the merchant configured in Bob Go for their address (*Get delivery prices* at
+checkout). The price is quoted again when the order is placed, and the shopper is told if it changed. If Bob Go
+can't be reached, the option's own flat price is used, so checkout never breaks. Products have an optional weight
+(Shopify *Variant Grams* and WooCommerce *Weight (kg)* are imported), with a store-wide default.
+
+A delivery option set to **Pargo** lets shoppers pick a Pargo point on Pargo's map (needs the merchant's Pargo map
+token); the point's code and address go on the order. Without a token or JavaScript, shoppers type the point.
+
+To try live prices locally without a Bob Go account, point the sandbox URL at any stand-in that answers
+`POST /v2/rates-at-checkout`: `Shipping__BobGoSandboxUrl=http://127.0.0.1:8098` on both hosts.
+
+Known limits: parcels aren't booked with Bob Go yet (the merchant books in Bob Go); Bob Go and Pargo follow their
+public docs and are covered by tests against recorded shapes, so try a real sandbox key and Pargo token before launch.
+
 ## Merchant sign-in and access (Phase 1)
 
 - **Accounts:** ASP.NET Core Identity. The dashboard signs in with an **HttpOnly cookie** (`flowshop.auth`),
@@ -202,7 +236,7 @@ dotnet run --project src/Flowshop.Storefront.Host
 cd web/platform; copy .env.example .env.local; npm run dev
 ```
 
-1. Open http://localhost:3000/signup, create an account and store. You land in the setup wizard.
+1. Open http://localhost:3001/signup (port 3001, so it doesn't clash with other projects on 3000), create an account and store. You land in the setup wizard.
 2. Work through the steps, use **Preview store**, then **Go live**. The store is at
    `http://<address>.shops.localhost:5200` (Chrome and Edge resolve `*.localhost` automatically).
 3. Check http://localhost:8025 for the "your store is live" email.
@@ -228,8 +262,10 @@ migrations and connects as the non-superuser app role. It proves that:
 - the same payment webhook delivered 5 times at once pays the order once (one `OrderPaid` message).
 
 `Flowshop.IntegrationTests` run the real Platform API in memory: sign-in, store access, roles, invitations, the
-whole onboarding flow, signed PayFast notifications, the merchant's order actions and business details.
-`Flowshop.UnitTests` cover the PayFast, Yoco and Ozow signatures, VAT, invoices, carts, orders and variants.
+whole onboarding flow, signed PayFast notifications, the merchant's order actions and business details, CSV
+import, custom domains (with a fake DNS) and courier settings and quotes (with a fake Bob Go).
+`Flowshop.UnitTests` cover the PayFast, Yoco and Ozow signatures, VAT, invoices, carts, orders, variants, the
+Shopify/WooCommerce CSV readers, domain rules and the Bob Go client.
 
 ## Adding a migration
 
@@ -267,6 +303,9 @@ Settings (environment variables; `__` = nesting):
 - `ForwardedHeaders__Enabled=true` and `ForwardedHeaders__KnownNetworks__0=<load balancer subnet>` behind a proxy.
 - `PlatformWebOrigin` (dashboard URL, for CORS), `Storefront__UrlTemplate`, `Tenancy__RootDomain`.
 - `Payments__WebhookBaseUrl`: the public https URL of the Platform API, for payment notifications.
+- Custom domains: `Tenancy__CustomDomainTarget` (e.g. `domains.myflowshop.co.za`), `Tenancy__CustomDomainIps__0`
+  (the front door's public IPs, for bare domains), `Storefront__CustomDomainUrlTemplate` (default `https://{domain}`).
+  Put Caddy (or another proxy with on-demand TLS) in front of the storefront; `deploy/Caddyfile` is a starting point.
 
 Suggested hosting: Azure South Africa North (Container Apps, Azure Database for PostgreSQL Flexible Server,
 Azure Cache for Redis, Blob Storage through an S3-compatible gateway or a later Azure Blob adapter, Front Door CDN).
@@ -277,11 +316,12 @@ Keeping data in South Africa helps with POPIA.
 - Test PayFast, Yoco and Ozow end to end with real sandbox/test accounts (see the known limits above).
 - Image resizing (thumbnails, WebP) for faster pages on mobile data.
 - Refunds through the gateways' APIs (today the merchant refunds in their PayFast/Yoco/Ozow account).
-- **Phase 5:** Bob Go/Pargo delivery quotes, custom domains with automatic TLS, Shopify/WooCommerce CSV import.
+- Book parcels with Bob Go from the order page (waybills, tracking numbers filled in automatically).
+- Try Bob Go with a sandbox key and Pargo with a real map token before launch (see Phase 5's known limits).
 - A Redis-backed rate limiter if exact global limits across many instances are needed.
 
 ## Licensing note
 
 Built from scratch. Do not copy, port or adapt code from Virto Commerce (its licence treats SaaS use as distribution).
 Fluid (MIT) is used for Liquid templating; qrcode.react (ISC) for 2FA QR codes; MailKit (MIT) for email;
-AWSSDK.S3 (Apache-2.0) for storage; OpenTelemetry (Apache-2.0); Testcontainers (MIT) in tests.
+AWSSDK.S3 (Apache-2.0) for storage; DnsClient (Apache-2.0) for domain checks; OpenTelemetry (Apache-2.0); Testcontainers (MIT) in tests.
