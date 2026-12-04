@@ -8,7 +8,8 @@ const STORE_HEADER = "X-Flowshop-Store";
 export type StoreRole = "Owner" | "Admin" | "Staff";
 export type Membership = { storeId: string; role: StoreRole };
 export type Me = { id: string; email: string; emailConfirmed: boolean; twoFactorEnabled: boolean; memberships: Membership[] };
-export type MyStore = { id: string; name: string; subdomain: string; status: string; role: StoreRole };
+/** storeUrl: where shoppers find the store (its own domain when one is live, otherwise the subdomain). */
+export type MyStore = { id: string; name: string; subdomain: string; status: string; role: StoreRole; storeUrl: string };
 export type SubdomainAvailability = { subdomain: string; available: boolean; reason: string | null };
 export type ProductStatus = "Draft" | "Active" | "Archived";
 export type ProductSummary = {
@@ -176,6 +177,18 @@ export const uploadImage = (storeId: string, file: File) => {
   body.append("file", file);
   return api<{ url: string }>("/api/store/images", { method: "POST", storeId, body });
 };
+
+// ---- custom domains ----
+export type DnsRecord = { type: "TXT" | "CNAME" | "A" | "AAAA"; name: string; value: string; purpose: string; found: boolean };
+export type StoreDomain = {
+  id: string; hostname: string; verified: boolean; pointsHere: boolean; isPrimary: boolean; live: boolean;
+  createdAt: string; lastCheckedAt: string | null; problem: string | null; records: DnsRecord[];
+};
+export const listDomains = (storeId: string) => api<StoreDomain[]>("/api/store/domains", { storeId });
+export const addDomain = (storeId: string, hostname: string) => api<StoreDomain>("/api/store/domains", { method: "POST", storeId, json: { hostname } });
+export const checkDomain = (storeId: string, id: string) => api<StoreDomain>(`/api/store/domains/${id}/check`, { method: "POST", storeId });
+export const makeDomainPrimary = (storeId: string, id: string) => api<StoreDomain>(`/api/store/domains/${id}/primary`, { method: "POST", storeId });
+export const removeDomain = (storeId: string, id: string) => api<void>(`/api/store/domains/${id}`, { method: "DELETE", storeId });
 
 // ---- product import (Shopify / WooCommerce CSV) ----
 export type ImportOutcome = "Create" | "AlreadyExists" | "Invalid";

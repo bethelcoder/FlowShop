@@ -51,6 +51,7 @@ builder.Services.AddOutboxProcessor<FlowshopIdentityDbContext>();
 builder.Services.AddOutboxProcessor<TenancyDbContext>();
 builder.Services.AddOrderWorkflow();
 builder.Services.AddCatalogImport(builder.Configuration, builder.Environment);
+builder.Services.AddDomainChecks();
 
 // ---- Abuse protection: per client IP. Sign-in endpoints are much stricter.
 // (Per instance; move to a Redis-backed limiter if you run many instances and need exact global limits.)
@@ -114,6 +115,7 @@ app.MapOrdersEndpoints(StorePolicies.Member, StorePolicies.Admin, OrderWorkflow.
     });
 app.MapOrderWorkflowEndpoints();
 app.MapCatalogImportEndpoints();
+app.MapDomainEndpoints();
 app.MapCatalogEndpoints()
     .RequireAuthorization(StorePolicies.Member)
     .AddEndpointFilter(async (context, next) =>

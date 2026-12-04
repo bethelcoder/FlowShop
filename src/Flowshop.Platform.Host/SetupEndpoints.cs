@@ -19,6 +19,14 @@ public sealed class StorefrontOptions
     /// <summary>Public address of a store. {subdomain} is replaced. Production: https://{subdomain}.myflowshop.co.za</summary>
     public string UrlTemplate { get; set; } = "http://{subdomain}.shops.localhost:5200";
     public string UrlFor(string subdomain) => UrlTemplate.Replace("{subdomain}", subdomain, StringComparison.Ordinal);
+
+    /// <summary>Address of a merchant's own domain. {domain} is replaced. Development: http://{domain}:5200</summary>
+    public string CustomDomainUrlTemplate { get; set; } = "https://{domain}";
+
+    /// <summary>The store's own domain when one is live, otherwise its subdomain address.</summary>
+    public string UrlFor(StoreInfo store) => store.PrimaryDomain is { } domain
+        ? CustomDomainUrlTemplate.Replace("{domain}", domain, StringComparison.Ordinal)
+        : UrlFor(store.Subdomain);
 }
 
 public sealed record SetupStep(string Key, string Title, bool Done);
@@ -150,7 +158,7 @@ public static class SetupEndpoints
         ];
 
         var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<StorefrontOptions>>().Value;
-        var storeUrl = options.UrlFor(store.Subdomain);
+        var storeUrl = options.UrlFor(store);
         var preview = sp.GetRequiredService<PreviewTokens>().Create(store.Id);
         return new SetupStatus(store.Id, store.Status, steps,
             CanGoLive: store.Status == "Onboarding" && steps.All(s => s.Done),

@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 import {
-  ApiError, cancelOrder, clearOrderAttention, formatDate, formatRand, fulfilOrder, getOrder, markOrderPaid, openInvoice, storeUrl,
+  ApiError, cancelOrder, clearOrderAttention, formatDate, formatRand, fulfilOrder, getOrder, markOrderPaid, openInvoice,
   whatsAppLink, type Order,
 } from "@/lib/api";
 import { useSession } from "../session";
@@ -43,7 +43,7 @@ export default function OrderDetail() {
 
   if (!order) return error ? <ErrorText>{error}</ErrorText> : <p className="text-neutral-500">Loading…</p>;
 
-  const orderPage = `${storeUrl(store!.subdomain)}/orders/${order.accessToken}`;
+  const orderPage = `${store!.storeUrl}/orders/${order.accessToken}`;
   const greeting = `Hi ${order.firstName}, this is ${store!.name} about your order #${order.number}.`;
   const whatsApp = whatsAppLink(order.phone, order.status === "Fulfilled" && order.trackingNumber
     ? `${greeting} It's on its way! Tracking number: ${order.trackingNumber}${order.trackingUrl ? ` (${order.trackingUrl})` : ""}`

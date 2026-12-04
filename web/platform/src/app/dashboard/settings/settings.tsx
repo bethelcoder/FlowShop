@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 import { ApiError, getBusinessDetails, saveBusinessDetails, type BusinessDetails } from "@/lib/api";
 import { canManageTeam, useSession } from "../session";
+import { Domains } from "./domains";
 
 const blank: BusinessDetails = { legalName: null, vatNumber: null, address: null, email: null, phone: null };
 
@@ -72,6 +73,7 @@ export default function SettingsPage() {
           </fieldset>
         </form>
       </Card>
+      <Domains />
     </>
   );
 }

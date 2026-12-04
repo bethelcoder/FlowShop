@@ -123,5 +123,6 @@ public sealed class StoreService(TenancyDbContext db, ICacheInvalidator cache, I
     internal static StoreInfo ToInfo(Store s) =>
         new(s.Id, s.Name, s.Subdomain, s.ThemeName, s.ThemeSettings, s.ThemeChosenAt is not null,
             s.Currency, s.Status.ToString(), s.CreatedAt, s.WentLiveAt,
-            new BusinessDetails(s.LegalName, s.VatNumber, s.BusinessAddress, s.ContactEmail, s.ContactPhone));
+            new BusinessDetails(s.LegalName, s.VatNumber, s.BusinessAddress, s.ContactEmail, s.ContactPhone),
+            s.CustomDomain);
 }

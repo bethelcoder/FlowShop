@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, getMe, logout, myStores, resendConfirmation, storeUrl, type Me, type MyStore } from "@/lib/api";
+import { ApiError, getMe, logout, myStores, resendConfirmation, type Me, type MyStore } from "@/lib/api";
 import { SessionContext } from "./session";
 
 const ACTIVE_STORE_KEY = "flowshop.activeStore";
@@ -72,7 +72,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 {stores.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.role})</option>)}
               </select>
             )}
-            {store && <a className="text-sm text-emerald-700 underline" href={storeUrl(store.subdomain)} target="_blank" rel="noreferrer">View store</a>}
+            {store && <a className="text-sm text-emerald-700 underline" href={store.storeUrl} target="_blank" rel="noreferrer">View store</a>}
             <nav className="ml-auto flex items-center gap-4 text-sm">
               {nav.map((n) => (
                 <Link key={n.href} href={n.href} className={pathname === n.href || (n.href !== "/dashboard" && pathname.startsWith(n.href)) ? "font-semibold" : "text-neutral-600"}>{n.label}</Link>

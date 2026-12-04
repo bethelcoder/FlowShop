@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 import { ImagePicker } from "@/components/image-picker";
 import {
-  ApiError, deleteCollection, listCollections, listProducts, saveCollection, storeUrl, type Collection, type ProductSummary,
+  ApiError, deleteCollection, listCollections, listProducts, saveCollection, type Collection, type ProductSummary,
 } from "@/lib/api";
 import { useSession } from "../session";
 
@@ -138,7 +138,7 @@ export default function CollectionsPage() {
                     <p className="font-medium">{c.title} {!c.published && <span className="text-sm font-normal text-neutral-500">(hidden)</span>}</p>
                     <p className="text-sm text-neutral-500">{c.productIds.length} products · /collections/{c.handle}</p>
                   </div>
-                  {c.published && <a className="text-sm text-emerald-700 underline" target="_blank" rel="noreferrer" href={`${storeUrl(store!.subdomain)}/collections/${c.handle}`}>View</a>}
+                  {c.published && <a className="text-sm text-emerald-700 underline" target="_blank" rel="noreferrer" href={`${store!.storeUrl}/collections/${c.handle}`}>View</a>}
                   <Button variant="secondary" onClick={() => edit(c)}>Edit</Button>
                   <Button variant="danger" onClick={() => onDelete(c)}>Delete</Button>
                 </li>

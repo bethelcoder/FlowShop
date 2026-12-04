@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Card, ErrorText, Field, Input } from "@/components/ui";
 import { ImagePicker } from "@/components/image-picker";
 import {
-  ApiError, createProduct, deleteProduct, formatRand, getProduct, listCollections, parseRand, storeUrl, updateProduct,
+  ApiError, createProduct, deleteProduct, formatRand, getProduct, listCollections, parseRand, updateProduct,
   type Collection, type Product, type ProductImage, type ProductStatus, type SaveProduct, type VariantInput,
 } from "@/lib/api";
 import { useSession } from "../session";
@@ -152,7 +152,7 @@ export default function ProductEditor() {
   const simple = cleanOptions.length === 0;
   const previewTitle = seoTitle.trim() || title || "Product title";
   const previewDescription = seoDescription.trim() || description.trim().slice(0, 160) || "Add a description so shoppers (and Google) know what this is.";
-  const previewUrl = `${storeUrl(store!.subdomain)}/products/${handle || "…"}`;
+  const previewUrl = `${store!.storeUrl}/products/${handle || "…"}`;
 
   return (
     <form onSubmit={onSave} className="flex flex-col gap-6">

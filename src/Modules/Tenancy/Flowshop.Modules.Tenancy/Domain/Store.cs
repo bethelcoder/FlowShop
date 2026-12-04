@@ -17,7 +17,10 @@ public sealed class Store
     public Guid Id { get; private set; }
     public string Name { get; private set; } = default!;
     public string Subdomain { get; private set; } = default!;
-    /// <summary>Optional merchant-owned domain, e.g. shop.example.co.za (Phase 5).</summary>
+    /// <summary>
+    /// The merchant's primary domain while it is live (verified, and DNS points at us): the store's
+    /// address for shoppers. Kept in step with <see cref="StoreDomain"/> by DomainService.
+    /// </summary>
     public string? CustomDomain { get; private set; }
     public string ThemeName { get; private set; } = "starter";
     /// <summary>Values for the theme's settings (colours, announcement ...), already validated by the Themes module.</summary>
@@ -45,6 +48,8 @@ public sealed class Store
         ContactEmail = email;
         ContactPhone = phone;
     }
+
+    public void UseDomain(string? hostname) => CustomDomain = hostname;
 
     public void ChooseTheme(string themeName, IReadOnlyDictionary<string, string> settings, DateTimeOffset now)
     {

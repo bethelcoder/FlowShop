@@ -30,7 +30,10 @@ public static class TenancyModule
 
         services.AddScoped<StoreService>();
         services.AddScoped<IStoreResolver, StoreResolver>();
+        services.AddScoped<DomainService>();
+        services.TryAddSingleton<IDomainDns, DomainDns>();
         services.AddMessageType<StoreWentLive>();
+        services.AddMessageType<CheckDomain>();
         return services;
     }
 
