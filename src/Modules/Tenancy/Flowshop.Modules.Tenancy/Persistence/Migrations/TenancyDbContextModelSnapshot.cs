@@ -68,6 +68,18 @@ namespace Flowshop.Modules.Tenancy.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BusinessAddress")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -79,6 +91,10 @@ namespace Flowshop.Modules.Tenancy.Persistence.Migrations
                     b.Property<string>("CustomDomain")
                         .HasMaxLength(253)
                         .HasColumnType("character varying(253)");
+
+                    b.Property<string>("LegalName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -106,6 +122,10 @@ namespace Flowshop.Modules.Tenancy.Persistence.Migrations
                     b.Property<string>("ThemeSettings")
                         .IsRequired()
                         .HasColumnType("jsonb");
+
+                    b.Property<string>("VatNumber")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
 
                     b.Property<DateTimeOffset?>("WentLiveAt")
                         .HasColumnType("timestamp with time zone");

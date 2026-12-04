@@ -1,0 +1,14 @@
+<section class="hero">
+  <h1>{{ collection.title }}</h1>
+  {% if collection.description %}<p>{{ collection.description | newline_to_br }}</p>{% endif %}
+</section>
+{% if products.size > 0 %}
+  <ul class="grid">
+    {% for product in products %}
+      <li>{% render 'product-card', product: product %}</li>
+    {% endfor %}
+  </ul>
+  {% render 'pagination', paginate: paginate %}
+{% else %}
+  <p class="empty">Nothing here yet. Check back soon!</p>
+{% endif %}

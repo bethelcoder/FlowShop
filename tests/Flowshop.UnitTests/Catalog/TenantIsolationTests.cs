@@ -45,7 +45,7 @@ public class TenantIsolationTests
         var storeA = Guid.NewGuid();
         Assert.NotNull((await For(storeA).Service.CreateAsync(new("Hat", 100, null, null, null))).Product);
         Assert.NotNull((await For(Guid.NewGuid()).Service.CreateAsync(new("Hat", 100, null, null, null))).Product);
-        Assert.NotNull((await For(storeA).Service.CreateAsync(new("Hat", 100, null, null, null))).Error);
+        Assert.NotNull((await For(storeA).Service.CreateAsync(new("Hat", 100, null, null, null))).Errors.FirstOrDefault());
     }
 
     [Fact]
@@ -68,4 +68,54 @@ public class TenantIsolationTests
     [InlineData("  Rooibos & Honey!! ", "rooibos-honey")]
     [InlineData("!!!", "product")]
     public void Makes_url_handles(string title, string expected) => Assert.Equal(expected, Product.ToHandle(title));
+}
+
+public class ProductVariantTests
+{
+    private ProductService Service()
+    {
+        var tenant = new TenantContext();
+        tenant.SetTenant(Guid.NewGuid());
+        var db = new CatalogDbContext(new DbContextOptionsBuilder<CatalogDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options, tenant);
+        return new ProductService(db, Microsoft.Extensions.Options.Options.Create(new CatalogOptions()));
+    }
+
+    [Fact]
+    public async Task Options_without_variants_make_every_combination()
+    {
+        var (product, errors) = await Service().CreateAsync(new CreateProductRequest("Tee", 25_000, null, null, null,
+            Options: [new ProductOptionDto("Size", ["S", "M", "L"]), new ProductOptionDto("Colour", ["Black", "White"])]));
+        Assert.Empty(errors);
+        Assert.Equal(6, product!.Variants.Count);
+        Assert.Contains(product.Variants, v => v.Title == "M / White");
+        Assert.All(product.Variants, v => Assert.Equal(25_000, v.PriceCents));
+    }
+
+    [Fact]
+    public async Task Price_is_the_cheapest_variant_and_stock_decides_availability()
+    {
+        var (product, errors) = await Service().CreateAsync(new CreateProductRequest("Candle", 0, null, null, null,
+            Options: [new ProductOptionDto("Scent", ["Fynbos", "Rooibos"])],
+            Variants: [new VariantInput(null, "Fynbos", null, null, 18_000, TrackInventory: true, InventoryQuantity: 0),
+                       new VariantInput(null, "Rooibos", null, null, 15_000, TrackInventory: true, InventoryQuantity: 3)]));
+        Assert.Empty(errors);
+        Assert.Equal(15_000, product!.PriceCents);
+        Assert.True(product.Available);
+        Assert.False(product.Variants.Single(v => v.Option1 == "Fynbos").Available);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(100_000_001)]
+    public async Task Rejects_impossible_prices(long price) =>
+        Assert.NotEmpty((await Service().CreateAsync(new CreateProductRequest("Bad", price, null, null, null))).Errors);
+
+    [Fact]
+    public async Task Rejects_variants_that_do_not_match_the_options()
+    {
+        var (_, errors) = await Service().CreateAsync(new CreateProductRequest("Tee", 100, null, null, null,
+            Options: [new ProductOptionDto("Size", ["S"])],
+            Variants: [new VariantInput(null, "XXL", null, null, 100)]));
+        Assert.NotEmpty(errors);
+    }
 }

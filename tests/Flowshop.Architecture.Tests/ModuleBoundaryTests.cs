@@ -18,6 +18,7 @@ public class ModuleBoundaryTests
         ["Flowshop.Modules.Payments"] = typeof(Flowshop.Modules.Payments.PaymentsModule).Assembly,
         ["Flowshop.Modules.Shipping"] = typeof(Flowshop.Modules.Shipping.ShippingModule).Assembly,
         ["Flowshop.Modules.Notifications"] = typeof(Flowshop.Modules.Notifications.NotificationsModule).Assembly,
+        ["Flowshop.Modules.Orders"] = typeof(Flowshop.Modules.Orders.OrdersModule).Assembly,
     };
 
     public static TheoryData<string, string> Pairs()

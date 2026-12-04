@@ -1,0 +1,19 @@
+<section class="hero">
+  <h1>Search</h1>
+  <form action="/search" method="get" class="search-form" role="search">
+    <input type="search" name="q" value="{{ search.terms }}" placeholder="What are you looking for?" aria-label="Search products">
+    <button type="submit">Search</button>
+  </form>
+</section>
+{% if search.performed %}
+  {% if search.results_count > 0 %}
+    <p class="muted">{{ search.results_count }} {% if search.results_count == 1 %}result{% else %}results{% endif %} for “{{ search.terms }}”</p>
+    <ul class="product-grid">
+      {% for product in search.results %}
+        <li>{% render 'product-card', product: product %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">No products match “{{ search.terms }}”. Try another word, or <a href="/collections/all">browse everything</a>.</p>
+  {% endif %}
+{% endif %}

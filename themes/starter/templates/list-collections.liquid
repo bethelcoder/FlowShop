@@ -1,0 +1,13 @@
+<section class="hero"><h1>Collections</h1></section>
+<ul class="product-grid">
+  <li><a class="collection-card" href="/collections/all"><div class="placeholder" aria-hidden="true"></div><h2>All products</h2></a></li>
+  {% for collection in collections %}
+    <li>
+      <a class="collection-card" href="{{ collection.url }}">
+        {% if collection.image %}<img src="{{ collection.image }}" alt="{{ collection.title }}" loading="lazy" width="600" height="600">{% else %}<div class="placeholder" aria-hidden="true"></div>{% endif %}
+        <h2>{{ collection.title }}</h2>
+        <p class="muted">{{ collection.products_count }} {% if collection.products_count == 1 %}product{% else %}products{% endif %}</p>
+      </a>
+    </li>
+  {% endfor %}
+</ul>

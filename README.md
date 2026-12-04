@@ -12,15 +12,16 @@ src/
   Modules/
     Tenancy/                 stores (tenants), subdomains, host → store resolver (cached), go-live
     Identity/                merchant accounts, 2FA, store memberships, roles, staff invitations
-    Catalog/                 products (tenant-owned, EF filter + Postgres RLS)
+    Catalog/                 products, variants, stock, collections, SEO fields (EF filter + Postgres RLS)
     Themes/                  Liquid rendering with Fluid, theme catalog + settings schemas
     Payments/                PayFast, Yoco, Ozow, bank transfer: the merchant's own accounts, secrets encrypted
     Shipping/                delivery options: courier, pickup point, collection
+    Orders/                  carts, orders, per-store order numbers, payment events, VAT invoices
     Notifications/           sends emails from the outbox (SMTP)
   Flowshop.Platform.Host/    merchant API + background worker (port 5100); `migrate` command
   Flowshop.Storefront.Host/  shopper-facing stores, resolved by host name (port 5200); Redis page cache
 themes/starter, themes/boutique   Liquid themes; config/theme.json declares each theme's settings
-web/platform/                Next.js: landing, sign-up, sign-in, invites, setup wizard, dashboard
+web/platform/                Next.js: landing, sign-up, sign-in, invites, setup wizard, products, collections, orders, settings
 tests/                       unit, module-boundary, integration (in-memory API), database (Testcontainers Postgres)
 db/                          local Postgres init (non-superuser app role), SeaweedFS S3 config
 .github/workflows/ci.yml     build, all tests, dashboard lint/types/build, container images
@@ -63,6 +64,60 @@ After sign-up the merchant lands on **Dashboard → Setup**, a checklist compute
 4. **Set up delivery:** courier, pickup point (Pargo/PUDO style) or collection, with free-delivery thresholds.
 5. **Go live** (Owners and Admins). Until then shoppers see an "opening soon" page (`noindex`); the merchant gets a
    2-hour signed preview link. Going live emails the owners and records the time from sign-up to live.
+
+## Catalogue, storefront and checkout (Phases 3 and 4)
+
+**Catalogue.** Products have up to 10 photos (with alt text), up to 3 options (Size, Colour, ...) and up to 100
+variants, each with its own price, compare-at price, SKU and optional stock tracking. Status is Active, Draft or
+Archived. Collections are ordered lists of products and appear in the theme's menu.
+
+**Storefront** (`Flowshop.Storefront.Host`): `/`, `/collections`, `/collections/all`, `/collections/{handle}?page=`,
+`/products/{handle}?variant=`, `/search?q=`, `/cart`, `/sitemap.xml`, `/robots.txt`. Flowshop (not the theme) adds the
+meta description, canonical URL, Open Graph tags (WhatsApp/Facebook link previews) and schema.org JSON-LD
+(`Product` with offers and stock, `WebSite` with search). Themes get `product.variants`, `product.options`,
+`collection`, `collections`, `paginate`, `search` and `cart`.
+
+**Cart and checkout.** The cart cookie holds a random token; only its SHA-256 hash is stored. Every price is read
+from the catalogue at checkout, never from the browser. Checkout and order pages are rendered by Flowshop itself
+(same safe checkout for every theme), are never cached (`no-store`, `noindex`, `no-referrer`) and every form POST
+must come from the store's own origin. Placing an order:
+
+1. reserves stock with one conditional `UPDATE` per line in a transaction (two shoppers can't buy the last item),
+2. creates the order with the next per-store number (1001, 1002, ...; one atomic upsert),
+3. queues `OrderPlaced` and a delayed `PaymentWindowEnded` in the same transaction,
+4. sends the shopper to PayFast (signed form POST), Yoco or Ozow (hosted payment page), or shows bank details.
+
+Unpaid orders cancel themselves and return their stock when the window ends (1 hour for gateways, 72 hours for
+EFT). A payment that arrives after that still counts, but the order is flagged for the merchant.
+
+**Payment webhooks:** `POST /api/webhooks/{payfast|yoco|ozow}/{storeId}` on the Platform host. Nothing is trusted
+until it is verified: PayFast's signature with the merchant's passphrase **and** PayFast's own server
+(`/eng/query/validate`); Yoco's Standard Webhooks HMAC (5-minute window); Ozow's SHA-512 hash. The amount must equal
+the order total, and each provider event is stored once (unique index), so retries never pay an order twice.
+Set `Payments__WebhookBaseUrl` to the public https address of the Platform API; Yoco's webhook is registered
+automatically when a merchant connects Yoco and that address is https.
+
+**Orders in the dashboard:** filter and search, mark EFT orders paid, mark as sent with tracking, cancel (stock goes
+back), open the invoice, and a WhatsApp button with a ready-made message.
+
+**Emails** (through the outbox): EFT bank details, payment confirmation, "on its way" with tracking, "cancelled,
+not paid in time" to shoppers; new orders to the store's owners and admins.
+
+**VAT invoices.** Prices include VAT. With a VAT number in **Settings → Business details** (10 digits starting
+with 4, plus a business address) the invoice is a *Tax Invoice* showing the 15% VAT included
+(total × 15/115); otherwise a plain invoice that says the seller isn't VAT-registered.
+
+Known limits:
+
+- **WhatsApp** is a click-to-chat link (`wa.me`) the merchant taps. Automatic WhatsApp messages need the WhatsApp
+  Business Platform (Meta business verification and approved templates).
+- **PayFast** is checked by unit tests against PayFast's documented signature rules, but not against the live
+  sandbox: the shared sandbox merchant (10000100) rejects every signature now, so its passphrase has changed.
+  Before going live, create a free account at sandbox.payfast.co.za, set a passphrase, connect it in test mode and
+  pay one order end to end (the ITN needs `Payments__WebhookBaseUrl` reachable from the internet, e.g. a tunnel).
+- **Yoco and Ozow** follow their public docs and are covered by unit tests (Yoco with the Standard Webhooks test
+  vector). Try each with a test account before launch. Ozow's `postpaymentrequest` API is the older of its two APIs.
+- Product photos are served at their uploaded size; resizing comes later.
 
 ## Merchant sign-in and access (Phase 1)
 
@@ -156,10 +211,14 @@ migrations and connects as the non-superuser app role. It proves that:
 - every table with a `TenantId` has forced row-level security (a new table without a policy fails the build);
 - a store can't read, change, delete or move another store's rows, even with EF filters turned off or raw SQL;
 - payment secrets are stored encrypted;
-- parallel outbox workers handle each message exactly once, and failures are kept and retried.
+- parallel outbox workers handle each message exactly once, and failures are kept and retried;
+- 20 shoppers racing for 5 items never oversell, and a multi-line reservation is all-or-nothing;
+- order numbers stay unique and sequential per store under load;
+- the same payment webhook delivered 5 times at once pays the order once (one `OrderPaid` message).
 
-`Flowshop.IntegrationTests` run the real Platform API in memory: sign-in, store access, roles, invitations and the
-whole onboarding flow.
+`Flowshop.IntegrationTests` run the real Platform API in memory: sign-in, store access, roles, invitations, the
+whole onboarding flow, signed PayFast notifications, the merchant's order actions and business details.
+`Flowshop.UnitTests` cover the PayFast, Yoco and Ozow signatures, VAT, invoices, carts, orders and variants.
 
 ## Adding a migration
 
@@ -196,6 +255,7 @@ Settings (environment variables; `__` = nesting):
 - `OTEL_EXPORTER_OTLP_ENDPOINT` for traces/metrics/logs (e.g. Azure Monitor or Grafana via an OTel collector).
 - `ForwardedHeaders__Enabled=true` and `ForwardedHeaders__KnownNetworks__0=<load balancer subnet>` behind a proxy.
 - `PlatformWebOrigin` (dashboard URL, for CORS), `Storefront__UrlTemplate`, `Tenancy__RootDomain`.
+- `Payments__WebhookBaseUrl`: the public https URL of the Platform API, for payment notifications.
 
 Suggested hosting: Azure South Africa North (Container Apps, Azure Database for PostgreSQL Flexible Server,
 Azure Cache for Redis, Blob Storage through an S3-compatible gateway or a later Azure Blob adapter, Front Door CDN).
@@ -203,9 +263,9 @@ Keeping data in South Africa helps with POPIA.
 
 ## Next steps
 
-- **Phase 3 – Catalog and storefront:** variants, collections, multiple images, SEO pages, sitemap, image resizing.
-- **Phase 4 – Cart and checkout:** PayFast, Yoco and Ozow hosted checkouts with idempotent webhooks through the
-  outbox, orders, VAT invoices, order emails and WhatsApp.
+- Test PayFast, Yoco and Ozow end to end with real sandbox/test accounts (see the known limits above).
+- Image resizing (thumbnails, WebP) for faster pages on mobile data.
+- Refunds through the gateways' APIs (today the merchant refunds in their PayFast/Yoco/Ozow account).
 - **Phase 5:** Bob Go/Pargo delivery quotes, custom domains with automatic TLS, Shopify/WooCommerce CSV import.
 - Confirm email addresses and password reset (email sending is now in place).
 - A Redis-backed rate limiter if exact global limits across many instances are needed.

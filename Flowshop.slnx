@@ -17,6 +17,9 @@
   <Folder Name="/src/Modules/Notifications/">
     <Project Path="src/Modules/Notifications/Flowshop.Modules.Notifications/Flowshop.Modules.Notifications.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Orders/">
+    <Project Path="src/Modules/Orders/Flowshop.Modules.Orders/Flowshop.Modules.Orders.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Payments/">
     <Project Path="src/Modules/Payments/Flowshop.Modules.Payments/Flowshop.Modules.Payments.csproj" />
   </Folder>

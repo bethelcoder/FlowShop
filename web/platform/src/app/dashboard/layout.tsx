@@ -49,7 +49,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const store = stores.find((s) => s.id === activeId) ?? null;
   const nav = [
     { href: "/dashboard/setup", label: store?.status === "Onboarding" ? "Finish setup" : "Setup" },
+    { href: "/dashboard/orders", label: "Orders" },
     { href: "/dashboard", label: "Products" },
+    { href: "/dashboard/settings", label: "Settings" },
     { href: "/dashboard/team", label: "Team" },
     { href: "/dashboard/security", label: "Security" },
   ];
@@ -73,7 +75,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {store && <a className="text-sm text-emerald-700 underline" href={storeUrl(store.subdomain)} target="_blank" rel="noreferrer">View store</a>}
             <nav className="ml-auto flex items-center gap-4 text-sm">
               {nav.map((n) => (
-                <Link key={n.href} href={n.href} className={pathname === n.href ? "font-semibold" : "text-neutral-600"}>{n.label}</Link>
+                <Link key={n.href} href={n.href} className={pathname === n.href || (n.href !== "/dashboard" && pathname.startsWith(n.href)) ? "font-semibold" : "text-neutral-600"}>{n.label}</Link>
               ))}
               <span className="text-neutral-400">|</span>
               <span className="text-neutral-600">{me.email}</span>

@@ -31,6 +31,7 @@ public sealed class FlowshopApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Themes:ThemesRoot", "../../themes");
         builder.UseSetting("Storage:PublicBaseUrl", StorageBaseUrl);
         builder.UseSetting("Storefront:UrlTemplate", "http://{subdomain}.shops.test");
+        builder.UseSetting("Payments:PayFastServerConfirmation", "false"); // no calls to PayFast from tests
         builder.ConfigureServices(services =>
         {
             UseInMemory<TenancyDbContext>(services);
@@ -39,6 +40,7 @@ public sealed class FlowshopApiFactory : WebApplicationFactory<Program>
             UseInMemory<PaymentsDbContext>(services);
             UseInMemory<ShippingDbContext>(services);
             UseInMemory<KeysDbContext>(services);
+            UseInMemory<Flowshop.Modules.Orders.Persistence.OrdersDbContext>(services);
         });
     }
 

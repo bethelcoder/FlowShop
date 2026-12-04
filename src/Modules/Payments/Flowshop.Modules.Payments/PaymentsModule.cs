@@ -3,6 +3,7 @@ using Flowshop.BuildingBlocks.Persistence;
 using Flowshop.Modules.Payments.Application;
 using Flowshop.Modules.Payments.Contracts;
 using Flowshop.Modules.Payments.Domain;
+using Flowshop.Modules.Payments.Gateways;
 using Flowshop.Modules.Payments.Persistence;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -26,6 +27,12 @@ public static class PaymentsModule
                     npgsql => npgsql.MigrationsHistoryTable("__EFMigrationsHistory", PaymentsDbContext.Schema))
                 .AddInterceptors(sp.GetRequiredService<TenantSessionInterceptor>()));
         services.AddScoped<PaymentMethodService>();
+        services.Configure<PaymentsOptions>(configuration.GetSection("Payments"));
+        services.AddHttpClient("payments", c => c.Timeout = TimeSpan.FromSeconds(20));
+        services.AddScoped<PayFastGateway>();
+        services.AddScoped<YocoGateway>();
+        services.AddScoped<OzowGateway>();
+        services.AddScoped<PaymentGateways>();
         return services;
     }
 
