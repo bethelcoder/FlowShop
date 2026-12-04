@@ -84,6 +84,14 @@ public sealed class Product : ITenantOwned
         UpdatedAt = now;
     }
 
+    /// <summary>Adds photos after the fact (an import copying them in the background). Keeps the limit.</summary>
+    public void AddImages(IEnumerable<ProductImage> images, int max, DateTimeOffset now)
+    {
+        Images = Images.Concat(images).DistinctBy(i => i.Url).Take(max).ToList();
+        ImageUrl = Images.FirstOrDefault()?.Url;
+        UpdatedAt = now;
+    }
+
     /// <summary>Call after variants change: refreshes the "from" price shown in lists.</summary>
     public void RefreshSummary()
     {

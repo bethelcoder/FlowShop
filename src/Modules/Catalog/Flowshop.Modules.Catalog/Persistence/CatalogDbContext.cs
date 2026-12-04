@@ -1,3 +1,4 @@
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.BuildingBlocks.Persistence;
 using Flowshop.BuildingBlocks.Tenancy;
 using Flowshop.Modules.Catalog.Domain;
@@ -23,6 +24,7 @@ public sealed class CatalogDbContext(DbContextOptions<CatalogDbContext> options,
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema(Schema);
+        modelBuilder.AddOutbox(); // imported product photos are copied in the background
 
         modelBuilder.Entity<Product>(product =>
         {

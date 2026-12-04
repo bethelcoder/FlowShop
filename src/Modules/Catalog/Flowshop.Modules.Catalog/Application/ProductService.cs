@@ -27,7 +27,12 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
 
     // ---------------- merchant: write ----------------
 
-    public async Task<(ProductDto? Product, IReadOnlyList<string> Errors)> CreateAsync(CreateProductRequest request, CancellationToken ct = default)
+    public async Task<(ProductDto? Product, IReadOnlyList<string> Errors)> CreateAsync(CreateProductRequest request, CancellationToken ct = default) =>
+        await CreateAsync(request, beforeSave: null, ct);
+
+    /// <param name="beforeSave">Runs just before saving, so anything it queues (e.g. an outbox message) is saved with the product.</param>
+    internal async Task<(ProductDto? Product, IReadOnlyList<string> Errors)> CreateAsync(CreateProductRequest request,
+        Action<Product>? beforeSave, CancellationToken ct)
     {
         var (input, errors) = Normalize(request);
         if (errors.Count > 0) return (null, errors);
@@ -48,8 +53,23 @@ public sealed class ProductService(CatalogDbContext db, IOptions<CatalogOptions>
             if (linkErrors is not null) return (null, [linkErrors]);
         }
 
+        beforeSave?.Invoke(product);
         await db.SaveChangesAsync(ct);
         return (await GetAsync(product.Id, ct), []);
+    }
+
+    /// <summary>The problems <see cref="CreateAsync(CreateProductRequest, CancellationToken)"/> would report, without saving.</summary>
+    internal IReadOnlyList<string> Validate(CreateProductRequest request) => Normalize(request).Errors;
+
+    /// <summary>Adds photos that are already in our storage (see <see cref="CopyProductImages"/>). False if the product is gone.</summary>
+    public async Task<bool> AddImagesAsync(Guid productId, IReadOnlyList<ProductImageDto> images, CancellationToken ct = default)
+    {
+        var product = await db.Products.FirstOrDefaultAsync(p => p.Id == productId, ct);
+        if (product is null) return false;
+        if (images.Any(i => !options.Value.IsAllowedImage(i.Url))) throw new InvalidOperationException("Only images in our own storage can be added.");
+        product.AddImages(images.Select(i => new ProductImage { Url = i.Url, Alt = Clean(i.Alt) }), MaxImages, DateTimeOffset.UtcNow);
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     public async Task<(ProductDto? Product, IReadOnlyList<string> Errors)> UpdateAsync(Guid id, CreateProductRequest request, CancellationToken ct = default)

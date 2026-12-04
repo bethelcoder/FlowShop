@@ -177,6 +177,22 @@ export const uploadImage = (storeId: string, file: File) => {
   return api<{ url: string }>("/api/store/images", { method: "POST", storeId, body });
 };
 
+// ---- product import (Shopify / WooCommerce CSV) ----
+export type ImportOutcome = "Create" | "AlreadyExists" | "Invalid";
+export type ImportProductRow = {
+  row: number; title: string; handle: string; variants: number; photos: number; status: ProductStatus; outcome: ImportOutcome; problem: string | null;
+};
+export type ImportReport = {
+  format: "Shopify" | "WooCommerce"; imported: boolean; created: number; alreadyExist: number; invalid: number; photosQueued: number;
+  newCollections: string[]; products: ImportProductRow[]; warnings: { row: number; product: string; message: string }[];
+};
+/** save=false previews (nothing is stored); save=true imports. Send the same file both times. */
+export const importProducts = (storeId: string, file: File, save: boolean) => {
+  const body = new FormData();
+  body.append("file", file);
+  return api<ImportReport>(`/api/catalog/import?save=${save}`, { method: "POST", storeId, body });
+};
+
 // ---- onboarding (store-scoped) ----
 export type SetupStep = { key: "theme" | "product" | "payments" | "delivery"; title: string; done: boolean };
 export type SetupStatus = {

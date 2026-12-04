@@ -1,3 +1,4 @@
+using Flowshop.BuildingBlocks.Messaging;
 using Flowshop.Modules.Catalog.Domain;
 
 namespace Flowshop.Modules.Catalog.Contracts;
@@ -129,3 +130,30 @@ public sealed record StockLine(Guid VariantId, int Quantity);
 
 /// <summary>For sitemap.xml.</summary>
 public sealed record SitemapEntry(string Path, DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Command: copy an imported product's photos from the old store into our storage, then attach them.
+/// Queued in the catalog outbox with the product, so a crash or a slow old store doesn't lose them.
+/// The host handles it (it owns storage and outbound HTTP).
+/// </summary>
+[MessageType("catalog.copy-product-images.v1")]
+public sealed record CopyProductImages(Guid StoreId, Guid ProductId, IReadOnlyList<ProductImageDto> Images) : IMessage;
+
+public enum ImportOutcome { Create, AlreadyExists, Invalid }
+
+public sealed record ImportProductRow(int Row, string Title, string Handle, int Variants, int Photos, ProductStatus Status,
+    ImportOutcome Outcome, string? Problem);
+
+public sealed record ImportIssueDto(int Row, string Product, string Message);
+
+/// <summary>What an import will do (preview) or did.</summary>
+public sealed record ImportReport(
+    string Format,
+    bool Imported,
+    int Created,
+    int AlreadyExist,
+    int Invalid,
+    int PhotosQueued,
+    IReadOnlyList<string> NewCollections,
+    IReadOnlyList<ImportProductRow> Products,
+    IReadOnlyList<ImportIssueDto> Warnings);
